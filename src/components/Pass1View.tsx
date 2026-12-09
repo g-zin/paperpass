@@ -16,6 +16,7 @@ import {
   Sparkles,
   Eye,
   Check,
+  ExternalLink,
 } from 'lucide-react';
 import {
   BackgroundStatus,
@@ -287,65 +288,94 @@ export function Pass1View({
             </div>
 
             <div className="mt-6 divide-y divide-stone-100">
-              {pass1.background.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-col justify-between gap-4 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center"
-                >
-                  <div className="max-w-2xl">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-[15px] font-medium text-stone-900">{item.concept}</h3>
-                      {item.essential && (
-                        <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">
-                          Key
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 text-sm leading-relaxed text-stone-600">{item.definition}</p>
-                    <p className="mt-1 text-xs text-stone-400">{item.source}</p>
-                  </div>
+              {pass1.background.map((item) => {
+                const isSkipped = item.status === 'skip';
+                const isLookup = item.status === 'lookup';
+                const scholarUrl = `https://scholar.google.com/scholar?q=${encodeURIComponent(
+                  `${item.concept} ${item.source.split('—')[0].trim()}`
+                )}`;
 
-                  {/* Color-coded Known / Look up / Skip pills */}
-                  <div className="flex shrink-0 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => updateBgStatus(item.id, 'known')}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                        item.status === 'known'
-                          ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
-                          : 'border-stone-200 bg-white text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50'
-                      }`}
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Known
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => updateBgStatus(item.id, 'lookup')}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                        item.status === 'lookup'
-                          ? 'border-amber-500 bg-amber-500 text-white shadow-xs'
-                          : 'border-stone-200 bg-white text-amber-700 hover:border-amber-300 hover:bg-amber-50'
-                      }`}
-                    >
-                      <BookOpen className="h-3.5 w-3.5" />
-                      Look up
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => updateBgStatus(item.id, 'skip')}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                        item.status === 'skip'
-                          ? 'border-slate-600 bg-slate-600 text-white shadow-xs'
-                          : 'border-stone-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
-                      }`}
-                    >
-                      <SkipForward className="h-3.5 w-3.5" />
-                      Skip
-                    </button>
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex flex-col justify-between gap-4 py-4 transition-opacity first:pt-0 last:pb-0 sm:flex-row sm:items-center ${
+                      isSkipped ? 'opacity-50' : ''
+                    }`}
+                  >
+                    <div className="max-w-2xl">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3
+                          className={`text-[15px] font-medium ${
+                            isSkipped ? 'text-stone-500 line-through' : 'text-stone-900'
+                          }`}
+                        >
+                          {item.concept}
+                        </h3>
+                        {item.essential && !isSkipped && (
+                          <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">
+                            Key
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-sm leading-relaxed text-stone-600">{item.definition}</p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs">
+                        <span className="text-stone-400">{item.source}</span>
+                        {isLookup && (
+                          <a
+                            href={scholarUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-medium text-amber-700 hover:text-amber-900 hover:underline"
+                          >
+                            Search on Scholar
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Color-coded Known / Look up / Skip pills */}
+                    <div className="flex shrink-0 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => updateBgStatus(item.id, 'known')}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          item.status === 'known'
+                            ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                            : 'border-stone-200 bg-white text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50'
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Known
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateBgStatus(item.id, 'lookup')}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          isLookup
+                            ? 'border-amber-500 bg-amber-500 text-white shadow-xs'
+                            : 'border-stone-200 bg-white text-amber-700 hover:border-amber-300 hover:bg-amber-50'
+                        }`}
+                      >
+                        <BookOpen className="h-3.5 w-3.5" />
+                        Look up
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateBgStatus(item.id, 'skip')}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          isSkipped
+                            ? 'border-slate-600 bg-slate-600 text-white shadow-xs'
+                            : 'border-stone-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        <SkipForward className="h-3.5 w-3.5" />
+                        Skip
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

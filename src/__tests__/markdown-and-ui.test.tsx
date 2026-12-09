@@ -115,8 +115,12 @@ describe('PaperPassWorkspace UI integration', () => {
     fireEvent.click(screen.getByRole('button', { name: /E-Ink Reading Mode/i }));
     expect(document.documentElement.getAttribute('data-eink')).toBe('false');
 
-    // Pass 1 Step 1: Background
+    // Pass 1 Step 1: Background (Look up reveals Scholar link, Skip dims row)
     expect(screen.getByRole('heading', { name: /Assumed Background/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Search on Scholar/i })).toHaveAttribute(
+      'target',
+      '_blank'
+    );
 
     // Step 1 -> Step 2: Context
     fireEvent.click(screen.getByRole('button', { name: /Next: Context/i }));
