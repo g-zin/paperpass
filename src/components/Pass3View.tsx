@@ -158,37 +158,7 @@ export function Pass3View({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200/80 pb-5">
-        <div>
-          <h1 className="font-serif text-2xl font-semibold tracking-tight text-stone-900">
-            Pass 3 · Rebuild &amp; Insights
-          </h1>
-          <p className="mt-1 text-sm text-stone-500">
-            Think through the idea on paper—or link a toy GitHub repo you built in your IDE—then check what you missed.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onExportNuggetsMarkdown}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-300"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Nuggets .md
-          </button>
-          <button
-            type="button"
-            onClick={onSaveToLibrary}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
-          >
-            <Save className="h-3.5 w-3.5" />
-            {savedNotice ? 'Saved!' : 'Save to Library'}
-          </button>
-        </div>
-      </div>
-
+    <div className="space-y-5">
       {/* Stepper */}
       <div className="grid grid-cols-3 gap-2">
         {PASS3_STEPS.map((s) => {
@@ -623,18 +593,26 @@ export function Pass3View({
 
         {/* Step Footer */}
         <div className="mt-8 flex items-center justify-between border-t border-stone-100 pt-5">
-          {step > 1 ? (
+          <div className="flex items-center gap-2">
+            {step > 1 && (
+              <button
+                type="button"
+                onClick={() => setStep((step - 1) as Pass3Step)}
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-stone-600 hover:bg-stone-100"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setStep((step - 1) as Pass3Step)}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-stone-600 hover:bg-stone-100"
+              onClick={onExportNuggetsMarkdown}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-stone-500 hover:bg-stone-100 hover:text-stone-800"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Back
+              <Download className="h-3.5 w-3.5" />
+              Nuggets .md
             </button>
-          ) : (
-            <span />
-          )}
+          </div>
 
           {step < 3 ? (
             <button

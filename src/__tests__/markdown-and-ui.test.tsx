@@ -104,14 +104,15 @@ describe('PaperPassWorkspace UI integration', () => {
     ).toBeInTheDocument();
     expect(screen.getByTitle('Change AI Model or API Key')).toHaveTextContent(/Demo/i);
 
-    // E-Ink mode toggles data-eink="true" on document.documentElement
+    // E-Ink mode toggles data-eink="true" via the Tools dropdown menu
     expect(document.documentElement.getAttribute('data-eink')).toBe('false');
-    const einkBtn = screen.getByTitle('Toggle E-Ink Reading Mode');
+    fireEvent.click(screen.getByRole('button', { name: /Tools/i }));
+    const einkBtn = screen.getByRole('button', { name: /E-Ink Reading Mode/i });
     expect(einkBtn).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(einkBtn);
     expect(document.documentElement.getAttribute('data-eink')).toBe('true');
-    expect(einkBtn).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(einkBtn);
+    fireEvent.click(screen.getByRole('button', { name: /Tools/i }));
+    fireEvent.click(screen.getByRole('button', { name: /E-Ink Reading Mode/i }));
     expect(document.documentElement.getAttribute('data-eink')).toBe('false');
 
     // Pass 1 Step 1: Background

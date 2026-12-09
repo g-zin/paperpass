@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   SkipForward,
   Download,
-  Tablet,
   ArrowRight,
   ArrowLeft,
   BookOpen,
@@ -174,7 +173,6 @@ export function Pass1View({
   pass1,
   onUpdatePass1,
   onProceedToPass2,
-  onOpenRemarkable,
   onExportMarkdown,
 }: Pass1ViewProps) {
   const [step, setStep] = useState<Pass1Step>(1);
@@ -226,39 +224,7 @@ export function Pass1View({
   const verifiedCount = Object.values(verifiedCs).filter(Boolean).length;
 
   return (
-    <div className="space-y-6">
-      {/* Clean Paper Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-200/80 pb-5">
-        <div className="max-w-3xl">
-          <p className="text-xs font-medium text-stone-500">
-            {paper.venue} · {paper.year}
-          </p>
-          <h1 className="mt-1 font-serif text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
-            {paper.title}
-          </h1>
-          <p className="mt-1 text-sm text-stone-500">{paper.authors}</p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenRemarkable}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-medium text-emerald-900 hover:bg-emerald-100"
-          >
-            <Tablet className="h-3.5 w-3.5" />
-            reMarkable PDF
-          </button>
-          <button
-            type="button"
-            onClick={onExportMarkdown}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-300"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export .md
-          </button>
-        </div>
-      </div>
-
+    <div className="space-y-5">
       {/* Interactive Stepper Bar */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {PASS1_STEPS.map((s) => {
@@ -787,18 +753,26 @@ export function Pass1View({
 
         {/* Calm Step Navigation Footer */}
         <div className="mt-8 flex items-center justify-between border-t border-stone-100 pt-5">
-          {step > 1 ? (
+          <div className="flex items-center gap-2">
+            {step > 1 && (
+              <button
+                type="button"
+                onClick={() => setStep((step - 1) as Pass1Step)}
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-stone-600 hover:bg-stone-100"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setStep((step - 1) as Pass1Step)}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-stone-600 hover:bg-stone-100"
+              onClick={onExportMarkdown}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-stone-500 hover:bg-stone-100 hover:text-stone-800"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Back
+              <Download className="h-3.5 w-3.5" />
+              Export .md
             </button>
-          ) : (
-            <span />
-          )}
+          </div>
 
           {step < 4 ? (
             <button

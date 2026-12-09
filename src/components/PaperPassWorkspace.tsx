@@ -31,10 +31,43 @@ import { IngestModal, IngestedPaperPayload } from './IngestModal';
 import { RemarkableDrawer } from './RemarkableDrawer';
 import { TriageModal } from './TriageModal';
 import { LibraryDrawer } from './LibraryDrawer';
-import { Loader2 } from 'lucide-react';
+import { Compass, MessageSquareText, Hammer, Loader2 } from 'lucide-react';
 
 const PROVIDER_STORAGE_KEY = 'paperpass_provider_v1';
 const LIBRARY_STORAGE_KEY = 'paperpass_library_v1';
+
+const PASS_CARDS = [
+  {
+    pass: 1 as const,
+    label: 'Pass 1',
+    title: 'Skim & Context',
+    subtitle: 'Background, links, highlights & Five Cs',
+    icon: Compass,
+    activeCard: 'border-blue-600 bg-blue-600 text-white shadow-sm',
+    activeIcon: 'bg-white/20 text-white',
+    idleIcon: 'bg-blue-50 text-blue-600',
+  },
+  {
+    pass: 2 as const,
+    label: 'Pass 2',
+    title: 'Read & Dialogue',
+    subtitle: 'Read sections, answer Q&A & check summary',
+    icon: MessageSquareText,
+    activeCard: 'border-emerald-600 bg-emerald-600 text-white shadow-sm',
+    activeIcon: 'bg-white/20 text-white',
+    idleIcon: 'bg-emerald-50 text-emerald-600',
+  },
+  {
+    pass: 3 as const,
+    label: 'Pass 3',
+    title: 'Rebuild & Insights',
+    subtitle: 'Reconstruct, keep nuggets & share handout',
+    icon: Hammer,
+    activeCard: 'border-violet-600 bg-violet-600 text-white shadow-sm',
+    activeIcon: 'bg-white/20 text-white',
+    idleIcon: 'bg-violet-50 text-violet-600',
+  },
+];
 
 function downloadTextFile(filename: string, content: string) {
   const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
@@ -80,7 +113,6 @@ export function PaperPassWorkspace() {
   const [analyzingPass1, setAnalyzingPass1] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
-  // Hydrate BYOK config & inner-ring library from browser localStorage
   useEffect(() => {
     try {
       const savedProvider = localStorage.getItem(PROVIDER_STORAGE_KEY);
@@ -96,7 +128,6 @@ export function PaperPassWorkspace() {
     }
   }, []);
 
-  // Sync E-Ink high-contrast mode onto <html>
   useEffect(() => {
     document.documentElement.setAttribute('data-eink', einkMode ? 'true' : 'false');
   }, [einkMode]);
@@ -122,6 +153,7 @@ export function PaperPassWorkspace() {
       checkedSummary: [],
     });
     setPass3(DEMO_PASS3);
+    setImportedAnnotations([]);
     setActivePass(1);
   };
 
@@ -238,8 +270,6 @@ export function PaperPassWorkspace() {
   return (
     <div className="min-h-screen">
       <TopBar
-        activePass={activePass}
-        onSelectPass={setActivePass}
         providerConfig={providerConfig}
         einkMode={einkMode}
         onToggleEink={() => setEinkMode((v) => !v)}
@@ -251,13 +281,73 @@ export function PaperPassWorkspace() {
         libraryCount={library.length}
       />
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:py-10">
         {analyzingPass1 && (
           <div className="mb-6 flex items-center gap-3 rounded-2xl border border-stone-300 bg-white p-4 text-xs font-semibold text-stone-800 shadow-xs">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Running Keshav &amp; Ganjali Pass 1 (Background, Two-Ring Context, 4-Color Verbatim Highlights, Five Cs)...
+            Analyzing your paper for Pass 1...
           </div>
         )}
+
+        {/* Unified Paper Title Header */}
+        <header className="mb-6">
+          <p className="text-xs font-medium text-stone-500">
+            {paper.venue} · {paper.year}
+          </p>
+          <h1 className="mt-1 font-serif text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
+            {paper.title}
+          </h1>
+          <p className="mt-1.5 text-sm text-stone-500">{paper.authors}</p>
+        </header>
+
+        {/* Big, Spacious, Modern 3-Pass Switcher (Directly Below Paper Title) */}
+        <nav
+          aria-label="Three-pass workflow"
+          className="no-print mb-7 grid grid-cols-1 gap-3 sm:grid-cols-3"
+        >
+          {PASS_CARDS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activePass === item.pass;
+            return (
+              <button
+                key={item.pass}
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => setActivePass(item.pass)}
+                className={`eink-card flex items-start gap-3.5 rounded-2xl border p-4 text-left transition-all ${
+                  isActive
+                    ? item.activeCard
+                    : 'border-stone-200/90 bg-white text-stone-800 hover:border-stone-300 hover:shadow-xs'
+                }`}
+              >
+                <div
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                    isActive ? item.activeIcon : item.idleIcon
+                  }`}
+                >
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p
+                    className={`text-[11px] font-semibold tracking-wide uppercase ${
+                      isActive ? 'text-white/80' : 'text-stone-400'
+                    }`}
+                  >
+                    {item.label}
+                  </p>
+                  <p className="text-sm font-semibold leading-snug">{item.title}</p>
+                  <p
+                    className={`mt-0.5 text-xs leading-snug ${
+                      isActive ? 'text-white/85' : 'text-stone-500'
+                    }`}
+                  >
+                    {item.subtitle}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </nav>
 
         {activePass === 1 && (
           <Pass1View
@@ -314,7 +404,7 @@ export function PaperPassWorkspace() {
 
       <footer className="no-print border-t border-stone-200/70 py-6 text-center text-xs text-stone-400">
         <p>
-          PaperPass · Based on Keshav &amp; Ganjali (2026) · Works on Desktop, Obsidian &amp; reMarkable Paper Pro
+          PaperPass · Based on Keshav &amp; Ganjali (2026) · Open Source
         </p>
       </footer>
 
