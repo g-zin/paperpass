@@ -169,6 +169,29 @@ function renderHighlightedParagraph(
   });
 }
 
+/**
+ * Builds a concise, high-hit Google Scholar query (avoids over-specific multi-citation strings).
+ */
+export function buildScholarUrl(concept: string, source?: string): string {
+  const cleanSource = (source ?? '').trim();
+  // If source has "Author (Year) — Paper Title", search that clean paper title directly
+  const dashParts = cleanSource.split(/\s+[—–-]\s+/);
+  const rawQuery =
+    dashParts.length > 1 && dashParts[1].trim().length >= 8
+      ? dashParts[1].trim()
+      : concept
+          .replace(/\([^)]*\)/g, ' ')
+          .replace(/\b(vs\.?|and|or|&)\b/gi, ' ')
+          .replace(/[^\w\s-]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .split(' ')
+          .slice(0, 6)
+          .join(' ');
+
+  return `https://scholar.google.com/scholar?q=${encodeURIComponent(rawQuery || concept)}`;
+}
+
 export function Pass1View({
   paper,
   pass1,
@@ -291,9 +314,7 @@ export function Pass1View({
               {pass1.background.map((item) => {
                 const isSkipped = item.status === 'skip';
                 const isLookup = item.status === 'lookup';
-                const scholarUrl = `https://scholar.google.com/scholar?q=${encodeURIComponent(
-                  `${item.concept} ${item.source.split('—')[0].trim()}`
-                )}`;
+                const scholarUrl = buildScholarUrl(item.concept, item.source);
 
                 return (
                   <div
