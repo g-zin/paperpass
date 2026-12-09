@@ -33,6 +33,12 @@ interface Pass2ViewProps {
 
 type Pass2Step = 1 | 2 | 3;
 
+let qaMessageSeq = 0;
+function nextQaId(prefix: string): string {
+  qaMessageSeq += 1;
+  return `${prefix}-${qaMessageSeq}`;
+}
+
 const PASS2_STEPS: Array<{ id: Pass2Step; title: string; short: string }> = [
   { id: 1, title: 'Dialogue', short: 'Read section, then Q&A' },
   { id: 2, title: 'Compare', short: 'Auto-compared by AI' },
@@ -62,14 +68,62 @@ export function Pass2View({
   const isUnlocked = activeSection ? pass2.sectionsRead.includes(activeSection.id) : false;
 
   const sectionMessages = pass2.qaHistory.filter((m) => m.sectionId === activeSection?.id);
-  const currentLadderStep = Math.min(
-    sectionMessages.filter((m) => m.role === 'ai' && m.ladderStep !== undefined).length,
-    QUESTION_LADDER.length - 1
-  );
+  const aiQuestionCount = sectionMessages.filter(
+    (m) => m.role === 'ai' && m.ladderStep !== undefined
+  ).length;
+  const currentLadderStep = Math.min(Math.max(0, aiQuestionCount - 1), QUESTION_LADDER.length - 1);
+  const canAskDeeper = isUnlocked && aiQuestionCount < QUESTION_LADDER.length;
 
   const handleSelectSection = (id: string) => {
     setSelectedSectionId(id);
     setPeekText(false);
+    onUpdatePass2({ ...pass2, activeSectionId: id });
+  };
+
+  const handleAskDeeperQuestion = async () => {
+    if (!activeSection || loadingQA || !canAskDeeper) return;
+    setError(null);
+    setLoadingQA(true);
+    try {
+      const nextStep = Math.min(aiQuestionCount, QUESTION_LADDER.length - 1);
+      const priorQA = sectionMessages.map((m) => `${m.role}: ${m.content}`).join('\n');
+      const res = await fetch('/api/agent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'pass2_question',
+          config: providerConfig,
+          paperText: paper.rawText,
+          sectionId: activeSection.id,
+          sectionLabel: activeSection.label,
+          sectionTitle: activeSection.title,
+          sectionReadConfirmed: true,
+          ladderStep: nextStep,
+          priorQA,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to generate deeper question');
+
+      onUpdatePass2({
+        ...pass2,
+        qaHistory: [
+          ...pass2.qaHistory,
+          {
+            id: nextQaId('qa'),
+            sectionId: activeSection.id,
+            sectionLabel: activeSection.label,
+            role: 'ai',
+            content: data.question,
+            ladderStep: data.ladderStep ?? nextStep,
+          },
+        ],
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to generate deeper question');
+    } finally {
+      setLoadingQA(false);
+    }
   };
 
   const handleConfirmSectionRead = async () => {
@@ -103,7 +157,7 @@ export function Pass2View({
         qaHistory: [
           ...pass2.qaHistory,
           {
-            id: `qa-${Date.now()}`,
+            id: nextQaId('qa'),
             sectionId: activeSection.id,
             sectionLabel: activeSection.label,
             role: 'ai',
@@ -121,24 +175,12 @@ export function Pass2View({
 
   const handleSubmitAnswer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeSection || !answerInput.trim()) return;
+    if (!activeSection || !answerInput.trim() || loadingQA) return;
     setError(null);
     setLoadingQA(true);
 
     const userText = answerInput.trim();
-    setAnswerInput('');
-
     const lastAiQ = [...sectionMessages].reverse().find((m) => m.role === 'ai');
-    const userMsg = {
-      id: `u-${Date.now()}`,
-      sectionId: activeSection.id,
-      sectionLabel: activeSection.label,
-      role: 'user' as const,
-      content: userText,
-    };
-
-    const withUser = { ...pass2, qaHistory: [...pass2.qaHistory, userMsg] };
-    onUpdatePass2(withUser);
 
     try {
       const res = await fetch('/api/agent', {
@@ -157,12 +199,20 @@ export function Pass2View({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to evaluate answer');
 
+      setAnswerInput('');
       onUpdatePass2({
-        ...withUser,
+        ...pass2,
         qaHistory: [
-          ...withUser.qaHistory,
+          ...pass2.qaHistory,
           {
-            id: `a-${Date.now() + 1}`,
+            id: nextQaId('u'),
+            sectionId: activeSection.id,
+            sectionLabel: activeSection.label,
+            role: 'user',
+            content: userText,
+          },
+          {
+            id: nextQaId('a'),
             sectionId: activeSection.id,
             sectionLabel: activeSection.label,
             role: 'ai',
@@ -208,7 +258,7 @@ export function Pass2View({
   return (
     <div className="space-y-5">
       {/* Stepper */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {PASS2_STEPS.map((s) => {
           const active = step === s.id;
           return (
@@ -225,8 +275,8 @@ export function Pass2View({
             >
               <div className="flex items-center gap-2">
                 <span
-                  className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold ${
-                    active ? 'bg-stone-900 text-white' : 'bg-stone-300/80 text-stone-700'
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
+                    active ? 'eink-active bg-stone-900 text-white' : 'bg-stone-300/80 text-stone-700'
                   }`}
                 >
                   {s.id}
@@ -373,8 +423,13 @@ export function Pass2View({
               ) : (
                 <>
                   {peekText && (
-                    <div className="mt-4 rounded-xl border border-stone-200 bg-[#FFFEFC] p-4 font-serif text-sm leading-7 text-stone-700">
-                      {activeSection?.excerpt}
+                    <div className="mt-4 rounded-xl border border-stone-200 bg-[#FFFEFC] p-4">
+                      <p className="font-mono text-[11px] font-medium text-stone-400 uppercase">
+                        Reading Pane · {activeSection?.label}
+                      </p>
+                      <p className="mt-2 font-serif text-sm leading-7 text-stone-700">
+                        {activeSection?.excerpt}
+                      </p>
                     </div>
                   )}
 
@@ -392,7 +447,11 @@ export function Pass2View({
                           <span>{msg.role === 'user' ? 'You' : 'Coach'}</span>
                           {msg.verdict && (
                             <span className="font-medium">
-                              {msg.verdict === 'right' ? 'Verified' : 'Partly — check quote'}
+                              {msg.verdict === 'right'
+                                ? 'Verified'
+                                : msg.verdict === 'missed'
+                                ? 'Missed — check quote'
+                                : 'Partly — check quote'}
                             </span>
                           )}
                         </div>
@@ -409,23 +468,42 @@ export function Pass2View({
                     ))}
                   </div>
 
-                  <form onSubmit={handleSubmitAnswer} className="mt-4 flex gap-2 border-t border-stone-100 pt-4">
-                    <input
-                      type="text"
-                      value={answerInput}
-                      onChange={(e) => setAnswerInput(e.target.value)}
-                      placeholder="Write your answer or ask your own question..."
-                      className="flex-1 rounded-xl border border-stone-200 px-4 py-2.5 text-sm text-stone-900 focus:border-stone-900 focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={loadingQA || !answerInput.trim()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-50"
-                    >
-                      {loadingQA ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                      Send
-                    </button>
-                  </form>
+                  <div className="mt-4 space-y-2.5 border-t border-stone-100 pt-4">
+                    <form onSubmit={handleSubmitAnswer} className="flex gap-2">
+                      <input
+                        type="text"
+                        aria-label="Your answer or question"
+                        value={answerInput}
+                        disabled={loadingQA}
+                        onChange={(e) => setAnswerInput(e.target.value)}
+                        placeholder="Write your answer or ask your own question..."
+                        className="flex-1 rounded-xl border border-stone-200 px-4 py-2.5 text-sm text-stone-900 focus:border-stone-900 focus:outline-none disabled:opacity-60"
+                      />
+                      <button
+                        type="submit"
+                        disabled={loadingQA || !answerInput.trim()}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-50"
+                      >
+                        {loadingQA ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                        Send
+                      </button>
+                    </form>
+                    {canAskDeeper && (
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-stone-400">
+                          Ladder step {currentLadderStep + 1} of {QUESTION_LADDER.length}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleAskDeeperQuestion}
+                          disabled={loadingQA}
+                          className="font-medium text-emerald-700 hover:text-emerald-900 hover:underline disabled:opacity-50"
+                        >
+                          Ask deeper question (Step {aiQuestionCount + 1}: {QUESTION_LADDER[aiQuestionCount]}) →
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </>
               )}
             </div>
@@ -442,27 +520,33 @@ export function Pass2View({
             </p>
 
             <div className="mt-6 space-y-4">
-              {pass2.connections.map((conn) => (
-                <div key={conn.id} className="rounded-xl border border-stone-200/70 bg-[#F8F7F4] p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-[15px] font-semibold text-stone-900">{conn.paperTitle}</h3>
-                    <span className="rounded-md bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-900 capitalize">
-                      {conn.relation.replace(/_/g, ' ')}
-                    </span>
-                  </div>
-                  <p className="mt-2 text-sm leading-relaxed text-stone-600">{conn.explanation}</p>
-                  <div className="mt-3 grid grid-cols-1 gap-3 border-t border-stone-200/70 pt-3 font-serif text-sm text-stone-600 md:grid-cols-2">
-                    <p>
-                      <span className="block font-sans text-xs font-medium text-stone-400">Related paper</span>
-                      {conn.otherPaperQuote}
-                    </p>
-                    <p>
-                      <span className="block font-sans text-xs font-medium text-stone-400">This paper</span>
-                      {conn.currentPaperQuote}
-                    </p>
-                  </div>
+              {pass2.connections.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-stone-200 bg-stone-50/70 p-6 text-center text-sm text-stone-500">
+                  No related-paper comparisons generated yet for this uploaded paper. Connect a BYOK model in Model settings to compare against Pass 1 references.
                 </div>
-              ))}
+              ) : (
+                pass2.connections.map((conn) => (
+                  <div key={conn.id} className="rounded-xl border border-stone-200/70 bg-[#F8F7F4] p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-[15px] font-semibold text-stone-900">{conn.paperTitle}</h3>
+                      <span className="rounded-md bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-900 capitalize">
+                        {conn.relation.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm leading-relaxed text-stone-600">{conn.explanation}</p>
+                    <div className="mt-3 grid grid-cols-1 gap-3 border-t border-stone-200/70 pt-3 font-serif text-sm text-stone-600 md:grid-cols-2">
+                      <p>
+                        <span className="block font-sans text-xs font-medium text-stone-400">Related paper</span>
+                        {conn.otherPaperQuote}
+                      </p>
+                      <p>
+                        <span className="block font-sans text-xs font-medium text-stone-400">This paper</span>
+                        {conn.currentPaperQuote}
+                      </p>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         )}
@@ -519,7 +603,7 @@ export function Pass2View({
                   <div key={idx} className="leading-relaxed">
                     <span className="text-stone-900">{item.sentence}</span>{' '}
                     {item.citation && (
-                      <span className="rounded bg-stone-200/80 px-1.5 py-0.5 font-mono text-xs text-stone-600">
+                      <span className="whitespace-nowrap rounded bg-stone-200/80 px-1.5 py-0.5 font-mono text-xs text-stone-600">
                         [{item.citation}]
                       </span>
                     )}

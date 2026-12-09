@@ -1,7 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { lookup } from 'node:dns/promises';
 import { extractText } from 'unpdf';
 
 const MAX_PDF_BYTES = 18 * 1024 * 1024; // 18 MB
+
+function isBlockedIpAddress(rawIp: string): boolean {
+  const ip = rawIp.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    ip === '::1' ||
+    ip === '::' ||
+    ip === '0.0.0.0' ||
+    ip.startsWith('127.') ||
+    ip.startsWith('0.') ||
+    ip.startsWith('10.') ||
+    ip.startsWith('169.254.') ||
+    ip.startsWith('192.168.') ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(ip) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip) || // CGNAT 100.64.0.0/10
+    /^(22[4-9]|23\d|24\d|25[0-5])\./.test(ip) || // Multicast & reserved
+    /^f[cd][0-9a-f]{2}:/.test(ip) || // IPv6 ULA fc00::/7
+    /^fe[89ab][0-9a-f]:/.test(ip) || // IPv6 link-local fe80::/10
+    ip.startsWith('::ffff:') || // IPv4-mapped IPv6
+    /^::[0-9a-f]{1,4}:[0-9a-f]{1,4}$/.test(ip) // IPv4-compatible IPv6
+  ) {
+    return true;
+  }
+  return false;
+}
 
 /**
  * Validates external paper URLs and prevents SSRF against localhost / private / link-local ranges.
@@ -12,39 +37,47 @@ export function normalizeAndValidatePaperUrl(rawUrl: string): string {
     throw new Error('Only http(s) paper URLs are supported.');
   }
 
-  // Node URL.hostname wraps IPv6 literals in brackets, e.g. "[::1]"
   const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  const blockedExact = ['localhost', '::1', '::', '0.0.0.0', 'metadata.google.internal'];
+  const blockedHosts = ['localhost', 'metadata.google.internal'];
   if (
-    blockedExact.includes(host) ||
+    blockedHosts.includes(host) ||
     host.endsWith('.local') ||
     host.endsWith('.internal') ||
-    host.startsWith('127.') ||
-    host.startsWith('0.') ||
-    host.startsWith('10.') ||
-    host.startsWith('169.254.') ||
-    host.startsWith('192.168.') ||
-    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
-    /^f[cd][0-9a-f]{2}:/.test(host) ||
-    /^fe[89ab][0-9a-f]:/.test(host) ||
-    host.startsWith('::ffff:')
+    isBlockedIpAddress(host)
   ) {
     throw new Error('Private or local network URLs are not allowed.');
   }
 
   // Auto-convert arXiv abstract links to PDF links
   if (host === 'arxiv.org' && parsed.pathname.startsWith('/abs/')) {
-    const id = parsed.pathname.replace('/abs/', '').replace(/\.pdf$/, '');
+    const id = parsed.pathname.replace('/abs/', '').replace(/\.pdf$/, '').trim();
+    if (!id) {
+      throw new Error('Invalid arXiv URL: missing paper identifier.');
+    }
     return `https://arxiv.org/pdf/${id}.pdf`;
   }
 
   return parsed.toString();
 }
 
+async function assertPublicDns(urlString: string): Promise<void> {
+  const host = new URL(urlString).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const records = await lookup(host, { all: true });
+  if (records.length === 0) {
+    throw new Error('Could not resolve paper host.');
+  }
+  for (const record of records) {
+    if (isBlockedIpAddress(record.address)) {
+      throw new Error('Private or local network URLs are not allowed.');
+    }
+  }
+}
+
 async function fetchWithValidatedRedirects(initialUrl: string, maxRedirects = 3): Promise<Response> {
   let currentUrl = normalizeAndValidatePaperUrl(initialUrl);
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
+    await assertPublicDns(currentUrl);
     const res = await fetch(currentUrl, {
       headers: { 'User-Agent': 'PaperPass/1.0 (Keshav-Ganjali AI Reader)' },
       redirect: 'manual',
@@ -67,6 +100,41 @@ async function fetchWithValidatedRedirects(initialUrl: string, maxRedirects = 3)
   }
 
   throw new Error('Failed to resolve paper URL.');
+}
+
+async function readResponseWithLimit(res: Response, maxBytes: number): Promise<Uint8Array> {
+  if (!res.body) {
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.byteLength > maxBytes) {
+      throw new Error('Remote file exceeds 18 MB limit.');
+    }
+    return buf;
+  }
+
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error('Remote file exceeds 18 MB limit.');
+      }
+      chunks.push(value);
+    }
+  }
+
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined;
 }
 
 function splitIntoSections(rawText: string) {
@@ -95,7 +163,8 @@ function splitIntoSections(rawText: string) {
 
   for (let h = 0; h < headingIndices.length; h++) {
     const start = headingIndices[h].lineIdx + 1;
-    const end = h + 1 < headingIndices.length ? headingIndices[h + 1].lineIdx : Math.min(lines.length, start + 60);
+    const end =
+      h + 1 < headingIndices.length ? headingIndices[h + 1].lineIdx : Math.min(lines.length, start + 60);
     const body = lines
       .slice(start, end)
       .map((l) => l.trim())
@@ -187,15 +256,18 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Remote PDF exceeds 18 MB limit.' }, { status: 413 });
       }
 
-      const buffer = new Uint8Array(await res.arrayBuffer());
-      if (buffer.byteLength > MAX_PDF_BYTES) {
-        return NextResponse.json({ error: 'Remote PDF exceeds 18 MB limit.' }, { status: 413 });
-      }
-
+      const buffer = await readResponseWithLimit(res, MAX_PDF_BYTES);
       const resType = res.headers.get('content-type') || '';
+
       if (resType.includes('pdf') || normalizedUrl.toLowerCase().endsWith('.pdf')) {
         const { text } = await extractText(buffer, { mergePages: true });
         const cleanText = (text || '').trim();
+        if (!cleanText) {
+          return NextResponse.json(
+            { error: 'Could not extract text from this remote PDF (it may be scanned/image-only).' },
+            { status: 422 }
+          );
+        }
         return NextResponse.json({
           title: body.title || normalizedUrl.split('/').pop()?.replace(/\.pdf$/i, '') || 'Uploaded Paper',
           sourceUrl: normalizedUrl,
@@ -206,6 +278,9 @@ export async function POST(req: NextRequest) {
       }
 
       const htmlText = new TextDecoder().decode(buffer).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!htmlText) {
+        return NextResponse.json({ error: 'No readable text found at that URL.' }, { status: 422 });
+      }
       return NextResponse.json({
         title: body.title || 'Web Paper',
         sourceUrl: normalizedUrl,
@@ -226,6 +301,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Provide a PDF file, URL, or paper text.' }, { status: 400 });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to ingest paper.';
-    return NextResponse.json({ error: message }, { status: 400 });
+    const status = message.includes('exceeds 18 MB') ? 413 : 400;
+    return NextResponse.json({ error: message }, { status });
   }
 }

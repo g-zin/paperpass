@@ -146,6 +146,7 @@ export async function exportRemarkablePdf(
   for (const [label, value] of fiveCRows) {
     const lines = wrapText(`${label}: ${value}`, 86);
     for (let i = 0; i < lines.length; i++) {
+      if (y < 70) break;
       page1.drawText(lines[i], {
         x: margin + (i === 0 ? 0 : 12),
         y,
@@ -226,7 +227,7 @@ export async function exportRemarkablePdf(
   hy -= 22;
 
   for (const hl of pass1.highlights) {
-    const palette = REMARKABLE_COLORS[hl.category];
+    const palette = REMARKABLE_COLORS[hl.category] ?? REMARKABLE_COLORS.claim;
     const quoteLines = wrapText(`"${hl.quote}"`, 80);
     const boxHeight = Math.max(46, 24 + quoteLines.length * 13);
 
@@ -328,7 +329,7 @@ export async function importAnnotatedPdf(
       const dict = annots.lookup(j);
       if (!(dict instanceof PDFDict)) continue;
 
-      const rawContents = dict.get(PDFName.of('Contents'));
+      const rawContents = dict.lookup(PDFName.of('Contents'));
       if (!rawContents) continue;
 
       let text = '';

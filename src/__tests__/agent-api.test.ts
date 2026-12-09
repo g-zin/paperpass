@@ -180,7 +180,7 @@ We assume noise is locally bounded and focus on surface codes as a limitation of
     expect(diffRes.status).toBe(200);
     const diffData = await diffRes.json();
     expect(diffData.leftOut.length).toBeGreaterThanOrEqual(3);
-    expect(diffData.leftOut.some((item: string) => item.includes('Manual labeling'))).toBe(true);
+    expect(diffData.leftOut.some((item: string) => item.includes('Manual CI-outcome verification'))).toBe(true);
     expect(diffData.added.length).toBeGreaterThanOrEqual(1);
     expect(diffData.notChallenged.length).toBeGreaterThanOrEqual(1);
   });

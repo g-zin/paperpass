@@ -52,6 +52,7 @@ export async function callBYOKModel(
         'Content-Type': 'application/json',
         'x-goog-api-key': apiKey,
       },
+      signal: AbortSignal.timeout(45_000),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
@@ -83,6 +84,7 @@ export async function callBYOKModel(
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
       },
+      signal: AbortSignal.timeout(45_000),
       body: JSON.stringify({
         model,
         ...(isReasoningModel ? {} : { temperature: 0.2 }),
@@ -115,6 +117,7 @@ export async function callBYOKModel(
         'x-api-key': apiKey,
         'anthropic-version': '2023-06-01',
       },
+      signal: AbortSignal.timeout(45_000),
       body: JSON.stringify({
         model,
         max_tokens: 4096,

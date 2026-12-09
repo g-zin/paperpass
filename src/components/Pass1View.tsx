@@ -29,9 +29,10 @@ import {
 interface Pass1ViewProps {
   paper: PaperDocument;
   pass1: Pass1Data;
+  verifiedCs: Record<string, boolean>;
+  onToggleVerifyC: (key: string) => void;
   onUpdatePass1: (next: Pass1Data) => void;
   onProceedToPass2: () => void;
-  onOpenRemarkable: () => void;
   onExportMarkdown: () => void;
 }
 
@@ -174,15 +175,17 @@ function renderHighlightedParagraph(
  */
 export function buildScholarUrl(concept: string, source?: string): string {
   const cleanSource = (source ?? '').trim();
-  // If source has "Author (Year) — Paper Title", search that clean paper title directly
   const dashParts = cleanSource.split(/\s+[—–-]\s+/);
+  const titleCandidate = dashParts.length > 1 ? dashParts.slice(1).join(' ').trim() : '';
+  const isUrlLike = /https?:\/\/|github\.com|\.org\/|\.io\//i.test(titleCandidate);
+
   const rawQuery =
-    dashParts.length > 1 && dashParts[1].trim().length >= 8
-      ? dashParts[1].trim()
+    titleCandidate.length >= 8 && !isUrlLike
+      ? titleCandidate
       : concept
           .replace(/\([^)]*\)/g, ' ')
-          .replace(/\b(vs\.?|and|or|&)\b/gi, ' ')
-          .replace(/[^\w\s-]/g, ' ')
+          .replace(/\b(vs|and|or)\b/gi, ' ')
+          .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
           .replace(/\s+/g, ' ')
           .trim()
           .split(' ')
@@ -195,6 +198,8 @@ export function buildScholarUrl(concept: string, source?: string): string {
 export function Pass1View({
   paper,
   pass1,
+  verifiedCs,
+  onToggleVerifyC,
   onUpdatePass1,
   onProceedToPass2,
   onExportMarkdown,
@@ -204,7 +209,6 @@ export function Pass1View({
   const [hlViewMode, setHlViewMode] = useState<'document' | 'list'>('document');
   const [contextFilter, setContextFilter] = useState<ContextRingFilter>('all');
   const [familiarity, setFamiliarity] = useState<'familiar' | 'somewhat' | 'new'>('somewhat');
-  const [verifiedCs, setVerifiedCs] = useState<Record<string, boolean>>({});
 
   const updateBgStatus = (id: string, status: BackgroundStatus) => {
     const nextBackground = pass1.background.map((b) =>
@@ -228,10 +232,6 @@ export function Pass1View({
       ...pass1,
       fiveCs: { ...pass1.fiveCs, [field]: value },
     });
-  };
-
-  const toggleVerifyC = (key: string) => {
-    setVerifiedCs((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   const filteredHighlights =
@@ -271,11 +271,11 @@ export function Pass1View({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span
-                    className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold ${
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
                       completed
                         ? 'bg-emerald-600 text-white'
                         : active
-                        ? 'bg-stone-900 text-white'
+                        ? 'eink-active bg-stone-900 text-white'
                         : 'bg-stone-300/80 text-stone-700'
                     }`}
                   >
@@ -356,7 +356,7 @@ export function Pass1View({
                     </div>
 
                     {/* Color-coded Known / Look up / Skip pills */}
-                    <div className="flex shrink-0 gap-1.5">
+                    <div className="flex shrink-0 flex-wrap gap-1.5">
                       <button
                         type="button"
                         onClick={() => updateBgStatus(item.id, 'known')}
@@ -442,53 +442,84 @@ export function Pass1View({
             {/* Interactive Ring Filter Buttons + Diagram */}
             <div className="mt-5 flex flex-col items-center gap-4 rounded-xl bg-[#F8F7F4] p-5">
               <svg
-                viewBox="0 0 420 165"
-                className="h-36 w-full max-w-md"
+                viewBox="0 0 440 190"
+                className="h-44 w-full max-w-md"
                 role="img"
                 aria-label="Two-Ring Context Diagram"
               >
-                <ellipse
-                  cx="210"
-                  cy="82"
-                  rx="190"
-                  ry="72"
-                  fill={contextFilter === 'reference' || contextFilter === 'citing' ? '#EFF6FF' : 'none'}
-                  stroke={contextFilter === 'reference' || contextFilter === 'citing' ? '#3B82F6' : '#CBD5E1'}
-                  strokeWidth="2"
-                  strokeDasharray="5 4"
+                <g
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Filter Outer Ring"
                   className="cursor-pointer"
                   onClick={() => setContextFilter(contextFilter === 'reference' ? 'citing' : 'reference')}
-                />
-                <text x="210" y="23" textAnchor="middle" className="fill-stone-500 text-[10px] font-semibold">
-                  Outer Ring · Field ({pass1.outerRingReferences.length} refs · {pass1.outerRingCitedBy.length} citing)
-                </text>
-                <ellipse
-                  cx="210"
-                  cy="82"
-                  rx="116"
-                  ry="45"
-                  fill={contextFilter === 'inner' ? '#DCFCE7' : '#F0FDF4'}
-                  stroke={contextFilter === 'inner' ? '#059669' : '#6EE7B7'}
-                  strokeWidth="2"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setContextFilter(contextFilter === 'reference' ? 'citing' : 'reference');
+                    }
+                  }}
+                >
+                  <ellipse
+                    cx="220"
+                    cy="98"
+                    rx="196"
+                    ry="78"
+                    fill={contextFilter === 'reference' || contextFilter === 'citing' ? '#EFF6FF' : '#FFFFFF'}
+                    stroke={contextFilter === 'reference' || contextFilter === 'citing' ? '#2563EB' : '#CBD5E1'}
+                    strokeWidth="2"
+                    strokeDasharray="5 4"
+                  />
+                  <text x="220" y="38" textAnchor="middle" className="fill-stone-600 text-[10.5px] font-semibold">
+                    Outer Ring · Field ({pass1.outerRingReferences.length} refs · {pass1.outerRingCitedBy.length} citing)
+                  </text>
+                </g>
+
+                <g
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Filter Inner Ring"
                   className="cursor-pointer"
                   onClick={() => setContextFilter(contextFilter === 'inner' ? 'all' : 'inner')}
-                />
-                <text x="210" y="52" textAnchor="middle" className="fill-emerald-800 text-[10px] font-semibold">
-                  Inner Ring · Your Library ({pass1.innerRing.length})
-                </text>
-                <rect
-                  x="150"
-                  y="66"
-                  width="120"
-                  height="32"
-                  rx="16"
-                  fill="#1F1E1C"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setContextFilter(contextFilter === 'inner' ? 'all' : 'inner');
+                    }
+                  }}
+                >
+                  <ellipse
+                    cx="220"
+                    cy="104"
+                    rx="124"
+                    ry="48"
+                    fill={contextFilter === 'inner' ? '#DCFCE7' : '#F0FDF4'}
+                    stroke={contextFilter === 'inner' ? '#059669' : '#6EE7B7'}
+                    strokeWidth="2"
+                  />
+                  <text x="220" y="75" textAnchor="middle" className="fill-emerald-800 text-[10.5px] font-semibold">
+                    Inner Ring · Your Library ({pass1.innerRing.length})
+                  </text>
+                </g>
+
+                <g
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Show All Rings"
                   className="cursor-pointer"
                   onClick={() => setContextFilter('all')}
-                />
-                <text x="210" y="86" textAnchor="middle" className="pointer-events-none fill-white text-[11px] font-medium">
-                  This Paper
-                </text>
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setContextFilter('all');
+                    }
+                  }}
+                >
+                  <rect x="160" y="92" width="120" height="32" rx="16" fill="#1F1E1C" />
+                  <text x="220" y="112" textAnchor="middle" className="fill-white text-[11px] font-medium">
+                    This Paper
+                  </text>
+                </g>
               </svg>
 
               <div className="flex flex-wrap justify-center gap-1.5">
@@ -563,14 +594,20 @@ export function Pass1View({
                     Cited By
                   </h3>
                   <ul className="mt-3 space-y-2.5 text-sm">
-                    {pass1.outerRingCitedBy.map((p) => (
-                      <li key={p.id} className="rounded-xl border border-amber-100 bg-amber-50/40 p-3.5">
-                        <p className="font-medium text-stone-900">
-                          {p.title} ({p.year})
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-stone-600">{p.relation}</p>
+                    {pass1.outerRingCitedBy.length === 0 ? (
+                      <li className="rounded-xl border border-dashed border-stone-200 bg-stone-50/70 p-3.5 text-xs text-stone-500">
+                        No citing papers pre-loaded. Connect Semantic Scholar or a BYOK model to look up recent citations.
                       </li>
-                    ))}
+                    ) : (
+                      pass1.outerRingCitedBy.map((p) => (
+                        <li key={p.id} className="rounded-xl border border-amber-100 bg-amber-50/40 p-3.5">
+                          <p className="font-medium text-stone-900">
+                            {p.title} ({p.year})
+                          </p>
+                          <p className="mt-1 text-xs leading-relaxed text-stone-600">{p.relation}</p>
+                        </li>
+                      ))
+                    )}
                   </ul>
                 </div>
               )}
@@ -758,7 +795,7 @@ export function Pass1View({
                       </div>
                       <button
                         type="button"
-                        onClick={() => toggleVerifyC(key)}
+                        onClick={() => onToggleVerifyC(key)}
                         className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
                           isChecked
                             ? 'bg-emerald-600 text-white'

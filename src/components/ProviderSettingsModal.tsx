@@ -34,28 +34,27 @@ const PROVIDERS: Array<{ id: AIProvider; label: string; desc: string }> = [
   },
 ];
 
-export function ProviderSettingsModal({
-  open,
+function ProviderSettingsForm({
   config,
   onClose,
   onSave,
-}: ProviderSettingsModalProps) {
+}: Omit<ProviderSettingsModalProps, 'open'>) {
   const [provider, setProvider] = useState<AIProvider>(config.provider);
   const [apiKey, setApiKey] = useState(config.apiKey);
   const [model, setModel] = useState(config.model);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) {
-      setProvider(config.provider);
-      setApiKey(config.apiKey);
-      setModel(config.model);
-    }
-  }, [open, config]);
-
-  if (!open) return null;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const handleSelectProvider = (next: AIProvider) => {
     setProvider(next);
+    setError(null);
     if (next !== 'demo') {
       setModel(DEFAULT_MODELS[next]);
     } else {
@@ -65,6 +64,10 @@ export function ProviderSettingsModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (provider !== 'demo' && !apiKey.trim()) {
+      setError('Please enter a non-empty API key.');
+      return;
+    }
     onSave({
       provider,
       apiKey: provider === 'demo' ? '' : apiKey.trim(),
@@ -74,14 +77,26 @@ export function ProviderSettingsModal({
   };
 
   const presets = provider === 'demo' ? [] : MODEL_PRESETS[provider];
+  const providerDisplay =
+    provider === 'gemini' ? 'Gemini' : provider === 'openai' ? 'OpenAI' : 'Anthropic';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/35 p-4 backdrop-blur-xs">
-      <div className="eink-card w-full max-w-lg rounded-2xl border border-stone-200 bg-white p-6 shadow-xl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="provider-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/35 p-4 backdrop-blur-xs"
+    >
+      <div className="eink-card max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-stone-200 bg-white p-6 shadow-xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-stone-700" />
-            <h2 className="text-lg font-semibold tracking-tight text-stone-900">Model &amp; API Key</h2>
+            <h2 id="provider-modal-title" className="text-lg font-semibold tracking-tight text-stone-900">
+              Model &amp; API Key
+            </h2>
           </div>
           <button
             type="button"
@@ -127,9 +142,7 @@ export function ProviderSettingsModal({
           {provider !== 'demo' && (
             <div className="space-y-3.5 rounded-xl border border-stone-200 bg-stone-50/70 p-4">
               <div>
-                <label className="block text-xs font-medium text-stone-600">
-                  Preset Model
-                </label>
+                <span className="block text-xs font-medium text-stone-600">Preset Model</span>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {presets.map((preset) => {
                     const active = model === preset.id;
@@ -152,10 +165,11 @@ export function ProviderSettingsModal({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-stone-600">
+                <label htmlFor="byok-model-id" className="block text-xs font-medium text-stone-600">
                   Model ID (customizable)
                 </label>
                 <input
+                  id="byok-model-id"
                   type="text"
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
@@ -165,24 +179,32 @@ export function ProviderSettingsModal({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-stone-600">
+                <label htmlFor="byok-api-key" className="block text-xs font-medium text-stone-600">
                   API Key
                 </label>
                 <input
+                  id="byok-api-key"
                   type="password"
                   value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  placeholder={`Paste your ${provider} API key`}
+                  onChange={(e) => {
+                    setApiKey(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder={`Paste your ${providerDisplay} API key`}
                   required
                   className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 font-mono text-xs text-stone-900 focus:border-stone-900 focus:outline-none"
                 />
               </div>
+
+              {error && <p className="text-xs font-medium text-rose-700">{error}</p>}
             </div>
           )}
 
-          <div className="flex items-center gap-2 text-xs text-stone-500">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
-            <span>Keys stay in your browser only. Nothing is stored on a server.</span>
+          <div className="flex items-start gap-2 text-xs text-stone-500">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+            <span>
+              Stored locally in your browser and forwarded in-memory per request to your chosen provider—never logged or saved on a server.
+            </span>
           </div>
 
           <div className="flex justify-end gap-2 pt-1">
@@ -203,5 +225,22 @@ export function ProviderSettingsModal({
         </form>
       </div>
     </div>
+  );
+}
+
+export function ProviderSettingsModal({
+  open,
+  config,
+  onClose,
+  onSave,
+}: ProviderSettingsModalProps) {
+  if (!open) return null;
+  return (
+    <ProviderSettingsForm
+      key={`${config.provider}-${config.model}`}
+      config={config}
+      onClose={onClose}
+      onSave={onSave}
+    />
   );
 }

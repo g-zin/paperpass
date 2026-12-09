@@ -51,10 +51,15 @@ interface AgentRequestBody {
  * Checks whether the incoming paperText is our built-in Demo Paper
  * vs. a real custom PDF / URL uploaded by the user.
  */
-function isBuiltInDemoPaper(paperText?: string): boolean {
-  if (!paperText || !paperText.trim()) return true;
-  return paperText.includes('How Trustworthy is Your CI Accelerator') ||
-    paperText.includes('43.83 percentage point difference across ten projects');
+function isBuiltInDemoPaper(paperText?: string, action?: AgentAction): boolean {
+  if (paperText === undefined) {
+    return action !== 'pass1';
+  }
+  if (!paperText.trim()) return false;
+  return (
+    paperText.includes('How Trustworthy is Your CI Accelerator') ||
+    paperText.includes('43.83 percentage point difference across ten projects')
+  );
 }
 
 /**
@@ -241,12 +246,18 @@ export async function POST(req: NextRequest) {
 }
 
 function handleDemoAction(body: AgentRequestBody) {
-  const isDemo = isBuiltInDemoPaper(body.paperText);
+  const isDemo = isBuiltInDemoPaper(body.paperText, body.action);
 
   switch (body.action) {
     case 'pass1':
-      if (!isDemo && body.paperText) {
+      if (body.paperText && !isDemo) {
         return NextResponse.json(analyzeCustomPaperLocally(body.paperText, body.paperTitle));
+      }
+      if (body.paperText !== undefined && !body.paperText.trim()) {
+        return NextResponse.json(
+          { error: 'Paper text is empty. Please upload a text-selectable PDF or paste paper text.' },
+          { status: 422 }
+        );
       }
       return NextResponse.json({
         title: DEMO_PAPER.title,
@@ -259,18 +270,33 @@ function handleDemoAction(body: AgentRequestBody) {
       });
 
     case 'pass2_question': {
+      const step = Math.min(Math.max(body.ladderStep ?? 0, 0), 4);
       if (!isDemo) {
+        const customLadder = [
+          `In ${body.sectionLabel || 'this section'} (${body.sectionTitle || 'Section'}), what core problem does it introduce?`,
+          `Why is the problem in ${body.sectionLabel || 'this section'} hard to solve?`,
+          `What is the key idea or mechanism proposed in ${body.sectionLabel || 'this section'}?`,
+          `What concrete evidence or evaluation supports the claims in ${body.sectionLabel || 'this section'}?`,
+          `What assumptions or limitations underlie ${body.sectionLabel || 'this section'}?`,
+        ];
         return NextResponse.json({
-          question: `In ${body.sectionLabel || 'this section'} (${body.sectionTitle || 'Section'}), what core problem or claim is introduced, and what evidence or assumption backs it up?`,
-          ladderStep: body.ladderStep ?? 0,
+          question: customLadder[step],
+          ladderStep: step,
         });
       }
       const qa =
         DEMO_PASS2_SECTION_QA[body.sectionId || 'sec-1'] ||
         DEMO_PASS2_SECTION_QA['sec-1'];
+      const demoLadderFollowUps = [
+        qa.question,
+        `Going deeper on ${body.sectionLabel || 'this section'}: why is this hard to get right in practice?`,
+        `What is the key design or methodological idea in ${body.sectionLabel || 'this section'}?`,
+        `What concrete evidence in ${body.sectionLabel || 'this section'} backs up the authors' claim?`,
+        `What key assumption in ${body.sectionLabel || 'this section'} could break if conditions change?`,
+      ];
       return NextResponse.json({
-        question: qa.question,
-        ladderStep: body.ladderStep ?? 0,
+        question: demoLadderFollowUps[step],
+        ladderStep: step,
       });
     }
 
@@ -368,11 +394,7 @@ function handleDemoAction(body: AgentRequestBody) {
           ],
         });
       }
-      const recon = (body.reconstruction || '').toLowerCase();
       const leftOut = [...(DEMO_PASS3.rebuildDiff?.leftOut || [])];
-      if (!recon.includes('scott') && !recon.includes('manual')) {
-        leftOut.push('Manual labeling of CI outcomes (DE2) to exclude CI-vs-local inconsistencies (Sec. II-C).');
-      }
       return NextResponse.json({
         leftOut,
         added: DEMO_PASS3.rebuildDiff?.added || [],

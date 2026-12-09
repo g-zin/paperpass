@@ -103,6 +103,7 @@ export function PaperPassWorkspace() {
     checkedSummary: [],
   });
   const [pass3, setPass3] = useState<Pass3Data>(DEMO_PASS3);
+  const [verifiedCs, setVerifiedCs] = useState<Record<string, boolean>>({});
   const [importedAnnotations, setImportedAnnotations] = useState<ImportedAnnotation[]>([]);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -114,18 +115,31 @@ export function PaperPassWorkspace() {
   const [savedNotice, setSavedNotice] = useState(false);
 
   useEffect(() => {
-    try {
-      const savedProvider = localStorage.getItem(PROVIDER_STORAGE_KEY);
-      if (savedProvider) {
-        setProviderConfig(JSON.parse(savedProvider) as ProviderConfig);
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const savedProvider = localStorage.getItem(PROVIDER_STORAGE_KEY);
+        if (savedProvider) {
+          const parsed = JSON.parse(savedProvider);
+          if (parsed && typeof parsed === 'object' && typeof parsed.provider === 'string') {
+            setProviderConfig(parsed as ProviderConfig);
+          }
+        }
+        const savedLib = localStorage.getItem(LIBRARY_STORAGE_KEY);
+        if (savedLib) {
+          const parsedLib = JSON.parse(savedLib);
+          if (Array.isArray(parsedLib)) {
+            setLibrary(parsedLib as LibraryEntry[]);
+          }
+        }
+      } catch {
+        // ignore malformed localStorage
       }
-      const savedLib = localStorage.getItem(LIBRARY_STORAGE_KEY);
-      if (savedLib) {
-        setLibrary(JSON.parse(savedLib) as LibraryEntry[]);
-      }
-    } catch {
-      // ignore malformed localStorage
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -153,6 +167,7 @@ export function PaperPassWorkspace() {
       checkedSummary: [],
     });
     setPass3(DEMO_PASS3);
+    setVerifiedCs({});
     setImportedAnnotations([]);
     setActivePass(1);
   };
@@ -209,6 +224,7 @@ export function PaperPassWorkspace() {
         openProblems: [],
         handoutMarkdown: `# Reading-Group Handout: ${nextPaper.title}\n\n*Complete Pass 2 and Pass 3 to populate your verified summary, nuggets, and open problems.*`,
       });
+      setVerifiedCs({});
       setImportedAnnotations([]);
       setActivePass(1);
     } finally {
@@ -314,10 +330,10 @@ export function PaperPassWorkspace() {
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => setActivePass(item.pass)}
-                className={`eink-card flex items-start gap-3.5 rounded-2xl border p-4 text-left transition-all ${
+                className={`flex items-start gap-3.5 rounded-2xl border p-4 text-left transition-all ${
                   isActive
-                    ? item.activeCard
-                    : 'border-stone-200/90 bg-white text-stone-800 hover:border-stone-300 hover:shadow-xs'
+                    ? `eink-active ${item.activeCard}`
+                    : 'eink-card border-stone-200/90 bg-white text-stone-800 hover:border-stone-300 hover:shadow-xs'
                 }`}
               >
                 <div
@@ -354,9 +370,12 @@ export function PaperPassWorkspace() {
             key={paper.id}
             paper={paper}
             pass1={pass1}
+            verifiedCs={verifiedCs}
+            onToggleVerifyC={(key) =>
+              setVerifiedCs((prev) => ({ ...prev, [key]: !prev[key] }))
+            }
             onUpdatePass1={setPass1}
             onProceedToPass2={() => setActivePass(2)}
-            onOpenRemarkable={() => setRemarkableOpen(true)}
             onExportMarkdown={() =>
               downloadTextFile(
                 `${paper.id}-Pass1.md`,

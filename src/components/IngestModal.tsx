@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Upload, Link2, FileText, Sparkles, Loader2 } from 'lucide-react';
 import { PaperSection } from '@/lib/types';
 
@@ -26,6 +26,15 @@ export function IngestModal({ open, onClose, onLoadDemo, onIngested }: IngestMod
   const [rawText, setRawText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !loading) onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, loading, onClose]);
 
   if (!open) return null;
 
@@ -69,16 +78,27 @@ export function IngestModal({ open, onClose, onLoadDemo, onIngested }: IngestMod
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to parse PDF');
     } finally {
+      e.target.value = '';
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-      <div className="eink-card w-full max-w-xl rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ingest-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !loading) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+    >
+      <div className="eink-card max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-stone-200 bg-white p-6 shadow-2xl">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-serif text-xl font-bold text-stone-900">Load a Research Paper</h2>
+            <h2 id="ingest-modal-title" className="font-serif text-xl font-bold text-stone-900">
+              Load a Research Paper
+            </h2>
             <p className="text-xs text-stone-500">
               Paste an arXiv / PDF link, upload a PDF, or try the built-in Zeng et al. (2024) demo.
             </p>
@@ -113,7 +133,7 @@ export function IngestModal({ open, onClose, onLoadDemo, onIngested }: IngestMod
               </p>
             </div>
           </div>
-          <span className="rounded-md bg-amber-900 px-2.5 py-1 text-[11px] font-semibold text-white">
+          <span className="shrink-0 whitespace-nowrap rounded-md bg-amber-900 px-2.5 py-1 text-[11px] font-semibold text-white">
             Load Demo
           </span>
         </button>
@@ -132,7 +152,10 @@ export function IngestModal({ open, onClose, onLoadDemo, onIngested }: IngestMod
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id)}
+                onClick={() => {
+                  setTab(t.id);
+                  setError(null);
+                }}
                 className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold ${
                   tab === t.id ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-600'
                 }`}

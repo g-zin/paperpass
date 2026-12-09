@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, ListFilter, Sparkles, Compass, Loader2, ArrowLeft } from 'lucide-react';
 import { ProviderConfig, TriageResult } from '@/lib/types';
 import { DEMO_TRIAGE } from '@/lib/demo-data';
@@ -11,25 +11,37 @@ interface TriageModalProps {
   onClose: () => void;
 }
 
-const SAMPLE_PAPERS = `PaperTrail: Claim-Evidence Interface for Scholarly Q&A (CHI 2026)
-LLM-Based In-Situ Thought Exchanges for Critical Paper Reading (IUI 2026)
-The Semantic Reader Project (CACM 2024)
-The Impact of Generative AI on Critical Thinking (CHI 2025)
-FlashAttention-3: Fast Attention with Asynchrony
-AlphaFold 3: Biomolecular Interactions`;
+const SAMPLE_PAPERS = `How Trustworthy is Your CI Accelerator? (IEEE Software 2024)
+What Helped, and What Did Not? Evaluation of CI Improvement Strategies (ICSE 2021)
+Accelerating CI by Caching Environments and Inferring Dependencies (IEEE TSE 2021)
+Machine Learning Regression Techniques for Test Case Prioritization in CI (SANER 2022)
+Build Systems à la Carte: Theory and Practice (JFP 2020)
+FlashAttention-3: Fast and Accurate Attention with Asynchrony (NeurIPS 2024)`;
 
 export function TriageModal({ open, providerConfig, onClose }: TriageModalProps) {
   const [view, setView] = useState<'input' | 'results'>('input');
   const [papersList, setPapersList] = useState('');
-  const [interests, setInterests] = useState('AI-assisted reading, LLM agents, E-Ink workflows');
+  const [interests, setInterests] = useState('CI acceleration, software testing reliability, empirical SE');
   const [result, setResult] = useState<TriageResult>(DEMO_TRIAGE);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
   const handleRunTriage = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
+    setError(null);
     try {
       const res = await fetch('/api/agent', {
         method: 'POST',
@@ -37,15 +49,21 @@ export function TriageModal({ open, providerConfig, onClose }: TriageModalProps)
         body: JSON.stringify({
           action: 'triage',
           config: providerConfig,
-          papersList: papersList || SAMPLE_PAPERS,
+          papersList: papersList.trim() || SAMPLE_PAPERS,
           interests,
         }),
       });
       const data = await res.json();
-      if (res.ok && data.ranked) {
-        setResult(data);
-        setView('results');
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to rank papers.');
       }
+      setResult({
+        ranked: Array.isArray(data.ranked) ? data.ranked : [],
+        outliers: Array.isArray(data.outliers) ? data.outliers : [],
+      });
+      setView('results');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to rank papers.');
     } finally {
       setLoading(false);
     }
@@ -55,6 +73,10 @@ export function TriageModal({ open, providerConfig, onClose }: TriageModalProps)
     <div
       role="dialog"
       aria-modal="true"
+      aria-labelledby="triage-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4 backdrop-blur-xs"
     >
       <div className="eink-card max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-stone-200 bg-white p-6 shadow-xl">
@@ -62,7 +84,7 @@ export function TriageModal({ open, providerConfig, onClose }: TriageModalProps)
           <div className="flex items-center gap-2.5">
             <ListFilter className="h-5 w-5 text-stone-800" />
             <div>
-              <h2 className="font-serif text-xl font-semibold text-stone-900">
+              <h2 id="triage-modal-title" className="font-serif text-xl font-semibold text-stone-900">
                 Paper Triage
               </h2>
               <p className="text-xs text-stone-500">
@@ -80,11 +102,17 @@ export function TriageModal({ open, providerConfig, onClose }: TriageModalProps)
           </button>
         </div>
 
+        {error && (
+          <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
+            {error}
+          </div>
+        )}
+
         {view === 'input' ? (
           <form onSubmit={handleRunTriage} className="mt-5 space-y-4">
             <div>
               <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-stone-700">
+                <label htmlFor="triage-papers" className="text-xs font-semibold text-stone-700">
                   1. Paste paper titles (one per line)
                 </label>
                 <button
@@ -96,6 +124,7 @@ export function TriageModal({ open, providerConfig, onClose }: TriageModalProps)
                 </button>
               </div>
               <textarea
+                id="triage-papers"
                 rows={5}
                 value={papersList}
                 onChange={(e) => setPapersList(e.target.value)}
@@ -105,10 +134,11 @@ export function TriageModal({ open, providerConfig, onClose }: TriageModalProps)
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-stone-700">
+              <label htmlFor="triage-interests" className="block text-xs font-semibold text-stone-700">
                 2. What topics are you focused on right now?
               </label>
               <input
+                id="triage-interests"
                 type="text"
                 value={interests}
                 onChange={(e) => setInterests(e.target.value)}

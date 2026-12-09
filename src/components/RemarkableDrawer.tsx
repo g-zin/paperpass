@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   Tablet,
@@ -36,6 +36,15 @@ export function RemarkableDrawer({
   const [importing, setImporting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -97,21 +106,30 @@ export function RemarkableDrawer({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Import failed');
     } finally {
+      e.target.value = '';
       setImporting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="remarkable-drawer-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs"
+    >
       <div className="eink-card flex h-full w-full max-w-lg flex-col overflow-y-auto border-l border-stone-200 bg-white p-6 shadow-2xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-900">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-900">
               <Tablet className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="font-serif text-lg font-bold text-stone-900">
-                reMarkable Paper Pro &amp; Color E-Ink
+              <h2 id="remarkable-drawer-title" className="font-serif text-lg font-bold text-stone-900">
+                reMarkable Paper Pro &amp; Color <span className="whitespace-nowrap">E-Ink</span>
               </h2>
               <p className="text-[11px] text-stone-500">
                 Also works seamlessly on Onyx Boox, Kindle Scribe &amp; iPad
@@ -168,9 +186,10 @@ export function RemarkableDrawer({
             Export 4-Color Study Pack PDF
           </h3>
           <p className="mt-1 text-xs leading-relaxed text-stone-600">
-            Generates a high-contrast PDF tuned for reMarkable Paper Pro Gallery 3 color E-Ink:
-            Pass 1 Five Cs cover sheet, stylus checklist, and all 4-color Keshav verbatim highlights
-            (🔴 RQ, 🔵 Claim, 🟢 Evidence, 🟡 Assumption)
+            Generates a high-contrast PDF tuned for reMarkable Paper Pro Gallery 3 color{' '}
+            <span className="whitespace-nowrap">E-Ink</span>: Pass 1 Five Cs cover sheet, stylus
+            checklist, and all 4-color Keshav verbatim highlights (Red = Question, Blue = Claim,
+            Green = Evidence, Yellow = Assumption)
             {paper.pdfBase64 ? ' merged directly onto your uploaded paper PDF.' : '.'}
           </p>
           <button

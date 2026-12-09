@@ -21,7 +21,18 @@ html[data-eink="true"] * {
 
 html[data-eink="true"] .eink-card {
   background-color: #ffffff !important;
+  color: #000000 !important;
   border: 2px solid #111111 !important;
+}
+
+html[data-eink="true"] .eink-active {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+  border: 2px solid #000000 !important;
+}
+
+html[data-eink="true"] .eink-active * {
+  color: #ffffff !important;
 }
 
 html[data-eink="true"] .eink-muted {

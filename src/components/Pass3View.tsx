@@ -58,7 +58,7 @@ export function Pass3View({
 
   const handleRequestHint = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!hintQuery.trim()) return;
+    if (!hintQuery.trim() || loadingHint) return;
     setLoadingHint(true);
     setError(null);
     try {
@@ -129,6 +129,8 @@ export function Pass3View({
   const handleAddNugget = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newNuggetTitle.trim()) return;
+    const firstAuthor = paper.authors.split(',')[0].trim();
+    const shortCite = `[[${firstAuthor} ${paper.year}]]`;
     onUpdatePass3({
       ...pass3,
       nuggets: [
@@ -137,7 +139,7 @@ export function Pass3View({
           id: `nug-${Date.now()}`,
           title: newNuggetTitle.trim(),
           quote: newNuggetQuote.trim() || 'Reader note from Pass 3.',
-          sourceRef: `[[${paper.title}]]`,
+          sourceRef: shortCite,
           synthesis: 'Added by reader.',
           status: 'kept',
         },
@@ -160,7 +162,7 @@ export function Pass3View({
   return (
     <div className="space-y-5">
       {/* Stepper */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {PASS3_STEPS.map((s) => {
           const active = step === s.id;
           return (
@@ -177,8 +179,8 @@ export function Pass3View({
             >
               <div className="flex items-center gap-2">
                 <span
-                  className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold ${
-                    active ? 'bg-stone-900 text-white' : 'bg-stone-300/80 text-stone-700'
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
+                    active ? 'eink-active bg-stone-900 text-white' : 'bg-stone-300/80 text-stone-700'
                   }`}
                 >
                   {s.id}
@@ -271,7 +273,10 @@ export function Pass3View({
                 <button
                   type="button"
                   onClick={handleCompareRebuild}
-                  disabled={loadingDiff || (!pass3.rebuildNotes.trim() && !githubUrl.trim())}
+                  disabled={
+                    loadingDiff ||
+                    (!pass3.rebuildNotes.trim() && (rebuildMode !== 'github' || !githubUrl.trim()))
+                  }
                   className="mt-3 inline-flex items-center gap-2 rounded-xl bg-stone-900 px-4 py-2 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
                 >
                   {loadingDiff && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -437,7 +442,8 @@ export function Pass3View({
                     />
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-1 rounded-lg bg-stone-900 px-3 py-2 text-xs font-medium text-white"
+                      disabled={!newNuggetTitle.trim()}
+                      className="inline-flex items-center gap-1 rounded-lg bg-stone-900 px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Add
@@ -513,6 +519,11 @@ export function Pass3View({
                         </div>
                       </div>
                       <p className="mt-1.5 text-xs text-stone-600">{lnk.explanation}</p>
+                      {lnk.quoteBothSides && (
+                        <p className="mt-2 border-l-2 border-stone-300 pl-2.5 font-serif text-xs italic text-stone-500">
+                          {lnk.quoteBothSides}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -542,6 +553,11 @@ export function Pass3View({
                       <div>
                         <p className="font-medium text-stone-900">{op.problem}</p>
                         <p className="mt-0.5 text-xs text-stone-500">{op.whyItMatters}</p>
+                        {op.sourceNugget && (
+                          <p className="mt-1 font-mono text-[10px] text-stone-400">
+                            From: {op.sourceNugget}
+                          </p>
+                        )}
                       </div>
                     </label>
                   ))}
@@ -584,10 +600,14 @@ export function Pass3View({
 
             <textarea
               rows={16}
+              aria-label="Reading-group handout markdown"
               value={pass3.handoutMarkdown}
               onChange={(e) => onUpdatePass3({ ...pass3, handoutMarkdown: e.target.value })}
-              className="mt-5 w-full rounded-xl border border-stone-200 bg-[#F8F7F4] p-4 font-mono text-xs leading-relaxed text-stone-800 focus:border-stone-900 focus:outline-none"
+              className="no-print mt-5 w-full rounded-xl border border-stone-200 bg-[#F8F7F4] p-4 font-mono text-xs leading-relaxed text-stone-800 focus:border-stone-900 focus:outline-none"
             />
+            <div className="hidden whitespace-pre-wrap font-serif text-sm leading-relaxed text-black print:block">
+              {pass3.handoutMarkdown}
+            </div>
           </div>
         )}
 

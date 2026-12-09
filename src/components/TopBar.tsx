@@ -47,10 +47,17 @@ export function TopBar({
         setToolsOpen(false);
       }
     };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setToolsOpen(false);
+    };
     if (toolsOpen) {
       document.addEventListener('mousedown', handleOutside);
+      document.addEventListener('keydown', handleKey);
     }
-    return () => document.removeEventListener('mousedown', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
   }, [toolsOpen]);
 
   const providerLabel =
@@ -60,27 +67,28 @@ export function TopBar({
 
   return (
     <header className="no-print sticky top-0 z-30 border-b border-stone-200/80 bg-[#F6F5F1]/92 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
         {/* Brand */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-900 text-stone-50 shadow-xs">
             <BookOpen className="h-4 w-4" />
           </div>
-          <span className="font-serif text-lg font-semibold tracking-tight text-stone-900">
+          <span className="font-serif text-base font-semibold tracking-tight text-stone-900 sm:text-lg">
             PaperPass
           </span>
         </div>
 
-        {/* Clean, Zero-Clutter Right Controls */}
-        <div className="flex items-center gap-2">
+        {/* Clean, Zero-Clutter Right Controls (Mobile-safe within 390px) */}
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={onOpenIngest}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-800 hover:border-stone-300 hover:bg-stone-50"
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs font-medium text-stone-800 hover:border-stone-300 hover:bg-stone-50 sm:gap-1.5 sm:px-3"
             title="Load PDF or arXiv URL"
           >
             <Upload className="h-3.5 w-3.5 text-stone-600" />
-            <span>Load Paper</span>
+            <span className="hidden sm:inline">Load Paper</span>
+            <span className="sm:hidden">Load</span>
           </button>
 
           {/* Compact Tools Dropdown (Library, Triage, reMarkable, E-Ink) */}
@@ -89,15 +97,19 @@ export function TopBar({
               type="button"
               onClick={() => setToolsOpen((v) => !v)}
               aria-expanded={toolsOpen}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-300 hover:bg-stone-50"
+              aria-haspopup="menu"
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-300 hover:bg-stone-50 sm:gap-1.5 sm:px-3"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-stone-500" />
               <span>Tools</span>
-              <ChevronDown className="h-3 w-3 text-stone-400" />
+              <ChevronDown className="hidden h-3 w-3 text-stone-400 sm:inline" />
             </button>
 
             {toolsOpen && (
-              <div className="eink-card absolute right-0 mt-2 w-60 rounded-xl border border-stone-200 bg-white p-1.5 shadow-lg">
+              <div
+                role="menu"
+                className="eink-card absolute right-0 mt-2 w-60 rounded-xl border border-stone-200 bg-white p-1.5 shadow-lg"
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -169,15 +181,16 @@ export function TopBar({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-stone-300/90 bg-white px-3 py-1.5 text-xs font-medium text-stone-800 hover:border-stone-400"
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-stone-300/90 bg-white px-2 py-1.5 text-xs font-medium text-stone-800 hover:border-stone-400 sm:gap-1.5 sm:px-3"
             title="Change AI Model or API Key"
           >
             {providerConfig.provider === 'demo' ? (
-              <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-600" />
             ) : (
-              <KeyRound className="h-3.5 w-3.5 text-stone-600" />
+              <KeyRound className="h-3.5 w-3.5 shrink-0 text-stone-600" />
             )}
-            <span className="max-w-[120px] truncate">{providerLabel}</span>
+            <span className="hidden max-w-[120px] truncate sm:inline">{providerLabel}</span>
+            <span className="sm:hidden">{providerConfig.provider === 'demo' ? 'Demo' : 'BYOK'}</span>
           </button>
         </div>
       </div>

@@ -41,7 +41,7 @@ Section II-D: Data Analysis
 For the PA-product, the dependency graph's construction is completed during the execution of the cold build, i.e., the initial, complete build in which no steps are skipped. During a warm build, the product uses the graph generated during the cold build to locate changed lines of code and their dependencies. For the ML-product, the complete training set we applied comes from the 50 passing-build commits we selected in DE1, since the training of ML-model requires complete build data. We judge the trustworthiness of accelerated builds by comparing the test outputs of the two acceleration products against the original build.
 
 Section III: Study Results (Observation 1 — PA vs. ML Alignment)
-To compare the two products, we use Equation (1), trustworthiness = EF_A / EF_U, where EF_A represents the sum of predicted and observed errors and failures for accelerated builds and EF_U represents the sum of errors and failures for non-accelerated builds. Since the studied acceleration products results in fewer tests run by the build, the resulting acceleration cannot identify more errors and failures than the non-accelerated build. Observation 1: The PA-product more often aligns with non-accelerated build results. As shown in Table I, a PA accelerated build can fully align with non-accelerated build results for up to 76% of builds. We also observe that this alignment fluctuates between 40% and 76% for the PA-product. We believe that this fluctuation is caused by greedy test skipping. The PA-product outperforms the ML-product in terms of overall trustworthiness for all of our studied projects.
+To compare the two products, we use Equation (1), trustworthiness = EF_A / EF_U, where EF_A represents the sum of predicted and observed errors and failures for accelerated builds and EF_U represents the sum of errors and failures for non-accelerated builds. Since the studied acceleration products results in fewer tests run by the build, the resulting acceleration cannot identify more errors and failures than the non-accelerated build. Observation 1: The PA-product more often aligns with non-accelerated build results. As shown in Table I, a PA accelerated build can fully align with non-accelerated build results for up to 76% of builds (i.e., the number of errors and failures for the accelerated product are equal to the number of errors and failures in the non-accelerated build). We also observe that this alignment fluctuates between 40% and 76% for the PA-product. We believe that this fluctuation is caused by greedy test skipping. The PA-product outperforms the ML-product in terms of overall trustworthiness for all of our studied projects.
 
 Section III: Study Results (Observations 2 & 3 — Project Dependence & ML Parameters)
 Observation 2: The trustworthiness of both acceleration products is project dependent. According to the result of the Scott-Knott Effect Size Difference test, the trustworthiness of ten projects can be summarized in six different ranks, which confirms the trustworthiness is project dependent from a statistical perspective. Observation 3: The ML-product does not present any optimal parameter setting for trustworthiness. When accelerating the build of Requests project, the parameter setting with the highest trustworthiness (i.e., 81% confidence) is only the best setting 25% of the time. The parameter setting with the highest incidence of trustworthiness is the 67% target setting in the scikit-learn project, and even in that case, the setting was only the best 50% of the time. Overall, the highest trustworthiness occurs in the range of 14 to 18 commits out of 50. This indicates that there are no ideal target and confidence settings in ML-accelerated builds.
@@ -195,24 +195,7 @@ export const DEMO_PASS1: Pass1Data = {
       ring: 'reference',
     },
   ],
-  outerRingCitedBy: [
-    {
-      id: 'cit-1',
-      title: 'Hybrid Program-Analysis + ML Predictive Test Selection in Industrial CI',
-      authors: 'Software Engineering / CI Reliability literature',
-      year: 2025,
-      relation: 'Builds on Zeng et al.’s finding that pure ML settings are unstable across commits.',
-      ring: 'citing',
-    },
-    {
-      id: 'cit-2',
-      title: 'Trustworthiness Benchmarks for AI-Accelerated DevOps Pipelines',
-      authors: 'Empirical Software Engineering community',
-      year: 2025,
-      relation: 'Adopts Equation (1) (EF_A / EF_U) to measure false-pass risk on failing commits.',
-      ring: 'citing',
-    },
-  ],
+  outerRingCitedBy: [],
   keyAuthors: ['Shane McIntosh', 'Zhili Zeng', 'Hideaki Hata', 'Kelechi Gallaba', 'Bram Adams'],
   topVenues: ['IEEE Software', 'ICSE', 'IEEE TSE', 'SANER', 'EMSE'],
   highlights: [
@@ -284,7 +267,7 @@ export const DEMO_PASS1: Pass1Data = {
     {
       id: 'hl-ev-3',
       category: 'evidence',
-      quote: 'As shown in Table I, a PA accelerated build can fully align with non-accelerated build results for up to 76% of builds. We also observe that this alignment fluctuates between 40% and 76% for the PA-product.',
+      quote: 'As shown in Table I, a PA accelerated build can fully align with non-accelerated build results for up to 76% of builds (i.e., the number of errors and failures for the accelerated product are equal to the number of errors and failures in the non-accelerated build). We also observe that this alignment fluctuates between 40% and 76% for the PA-product.',
       section: 'Sec. III (Obs. 1), Table I',
     },
     {
@@ -485,9 +468,10 @@ export const DEMO_PASS3: Pass3Data = {
     leftOut: [
       'Manual CI-outcome verification (DE2) to remove commits where GitHub CI disagreed with local pytest runs or plugin dependencies conflicted (Sec. II-C).',
       'Statistical validation of project-dependence using the Scott-Knott Effect Size Difference test (Sec. III, Obs. 2).',
+      'Specifying that the ML model was trained on 50 passing commits plus prior failing commits (Sec. II-D).',
     ],
     added: [
-      'You did not specify whether the ML model was pre-trained on historical failing builds—in the paper, ML was trained only on 50 passing commits plus prior failing commits (Sec. II-D).',
+      'Your reconstruction treated all 10 repos uniformly without accounting for low-failure repos (NumPy <=2, asciinema <=3) where skipping 2 tests drops trustworthiness to 0% (Sec. III, Obs. 2).',
     ],
     notChallenged: [
       'Training an ML predictive test selector on 50 passing commits (with almost no failure history) may severely handicap ML compared to real production repositories with thousands of historical failures (Sec. II-D).',
@@ -526,7 +510,7 @@ export const DEMO_PASS3: Pass3Data = {
       id: 'nug-4',
       title: 'Developers prefer a correct build over a fast one',
       quote:
-        'Adams [9] showed that developers prefer a correct build to a fast one, so CI acceleration that sacrifices correctness may not be appealing to stakeholders.',
+        'Adams [9] showed that developers (at least those within the Linux kernel development context) prefer a correct build to a fast one, so CI acceleration that sacrifices correctness may not be appealing to stakeholders.',
       sourceRef: '[[Zeng 2024 - CI Accelerator Trustworthiness]] Sec. IV',
       synthesis: 'False passes cost more developer debugging time than the CI minutes saved.',
       status: 'proposed',
@@ -585,7 +569,7 @@ export const DEMO_PASS3: Pass3Data = {
 
 ## Main Thrust (Verified Summary)
 - Re-executes 50 failing commits across 10 Python/pytest open-source projects (100,000 total builds) comparing Program Analysis (PA, YourBase) and Machine Learning (ML, Launchable) CI acceleration [Sec. I, Sec. II].
-- PA achieves 80.98% average speedup and aligns with non-accelerated failing builds 43.83 percentage points more often than ML (40%–76% full alignment vs. 0.03%–36.02% for ML) [Abstract, Table I].
+- PA achieves 80.98% average speedup and aligns with non-accelerated failing builds 43.83 percentage points more often than ML (40%–76% full alignment vs. 0.03%–36.02% for ML) [Sec. I, Abstract, Table I].
 - Trustworthiness is statistically project-dependent (6 Scott-Knott ESD ranks), and ML exhibits no universally optimal target or confidence setting across 198 configurations [Sec. III, Fig. 2].
 
 ## Core Nuggets
@@ -624,24 +608,24 @@ export const DEMO_TRIAGE: TriageResult = {
   ],
   outliers: [
     {
-      title: 'PaperTrail: Claim-Evidence Interface for Grounding Provenance in Scholarly Q&A (CHI 2026)',
+      title: 'PaperTrail: A Claim-Evidence Interface for Grounding Provenance in LLM-Based Scholarly Q&A (CHI 2026)',
       reason: 'HCI verification outlier—offers a fresh lens on checking automated tool claims.',
     },
     {
-      title: 'Formalizing Build Systems a la Carte (ICFP)',
+      title: 'Build Systems à la Carte: Theory and Practice (JFP 2020)',
       reason: 'Programming-languages theory outlier formalizing incremental build soundness.',
     },
     {
-      title: 'FlashAttention-3: Fast and Accurate Attention with Asynchrony',
+      title: 'FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-Precision (NeurIPS 2024)',
       reason: 'ML systems/hardware outlier far from software testing—guards against echo chamber.',
     },
     {
-      title: 'Formalizing Mathematics in Lean 4 with Neural Premise Selection',
+      title: 'The Lean 4 Theorem Prover and Programming Language (CADE 2021)',
       reason: 'Machine-checked proof verification—interesting parallel to sound test skipping.',
     },
     {
-      title: 'E-Ink Color Gamut Optimization for Gallery 3 Electrophoretic Displays',
-      reason: 'Hardware outlier relevant to color-coded academic reading on reMarkable Paper Pro.',
+      title: 'Attention Is All You Need (NeurIPS 2017)',
+      reason: 'Foundational deep-learning architecture outlier outside software engineering CI.',
     },
   ],
 };

@@ -15,8 +15,12 @@ export async function POST(req: NextRequest) {
     }
 
     const MAX_ORIGINAL_PDF_BYTES = 18 * 1024 * 1024;
+    const MAX_BASE64_CHARS = Math.ceil((MAX_ORIGINAL_PDF_BYTES * 4) / 3) + 8;
     let originalBytes: Uint8Array | undefined;
     if (body.originalPdfBase64) {
+      if (body.originalPdfBase64.length > MAX_BASE64_CHARS) {
+        return NextResponse.json({ error: 'Original PDF exceeds 18 MB limit.' }, { status: 413 });
+      }
       const buf = Buffer.from(body.originalPdfBase64, 'base64');
       if (buf.byteLength > MAX_ORIGINAL_PDF_BYTES) {
         return NextResponse.json({ error: 'Original PDF exceeds 18 MB limit.' }, { status: 413 });
@@ -25,7 +29,7 @@ export async function POST(req: NextRequest) {
     }
 
     const pdfBytes = await exportRemarkablePdf(body.paper, body.pass1, originalBytes);
-    const safeSlug = body.paper.title
+    const safeSlug = String(body.paper.title || 'study-pack')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '')
