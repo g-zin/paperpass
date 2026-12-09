@@ -15,12 +15,15 @@ import {
   ArrowLeft,
   GitBranch,
   FileText,
+  Sparkles,
 } from 'lucide-react';
 import { PaperDocument, Pass3Data, ProviderConfig } from '@/lib/types';
 
 interface Pass3ViewProps {
   paper: PaperDocument;
   pass3: Pass3Data;
+  libraryTitles: string[];
+  pass2Summary: string;
   providerConfig: ProviderConfig;
   onUpdatePass3: (next: Pass3Data) => void;
   onSaveToLibrary: () => void;
@@ -39,6 +42,8 @@ const PASS3_STEPS: Array<{ id: Pass3Step; title: string; short: string }> = [
 export function Pass3View({
   paper,
   pass3,
+  libraryTitles,
+  pass2Summary,
   providerConfig,
   onUpdatePass3,
   onSaveToLibrary,
@@ -51,6 +56,8 @@ export function Pass3View({
   const [hintQuery, setHintQuery] = useState('');
   const [loadingHint, setLoadingHint] = useState(false);
   const [loadingDiff, setLoadingDiff] = useState(false);
+  const [loadingInsights, setLoadingInsights] = useState(false);
+  const [loadingHandout, setLoadingHandout] = useState(false);
   const [copiedHandout, setCopiedHandout] = useState(false);
   const [newNuggetTitle, setNewNuggetTitle] = useState('');
   const [newNuggetQuote, setNewNuggetQuote] = useState('');
@@ -147,6 +154,77 @@ export function Pass3View({
     });
     setNewNuggetTitle('');
     setNewNuggetQuote('');
+  };
+
+  const handleGenerateInsights = async () => {
+    if (loadingInsights) return;
+    setLoadingInsights(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/agent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'pass3_insights',
+          config: providerConfig,
+          paperTitle: paper.title,
+          paperText: paper.rawText,
+          reconstruction: pass3.rebuildNotes,
+          libraryTitles,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to draft insights');
+      onUpdatePass3({
+        ...pass3,
+        nuggets: Array.isArray(data.nuggets) ? data.nuggets : pass3.nuggets,
+        links: Array.isArray(data.links) ? data.links : pass3.links,
+        openProblems: Array.isArray(data.openProblems) ? data.openProblems : pass3.openProblems,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to draft insights');
+    } finally {
+      setLoadingInsights(false);
+    }
+  };
+
+  const handleGenerateHandout = async () => {
+    if (loadingHandout) return;
+    setLoadingHandout(true);
+    setError(null);
+    try {
+      const keptNuggets = pass3.nuggets
+        .filter((n) => n.status === 'kept')
+        .map((n) => `- ${n.title}: "${n.quote}" (${n.sourceRef})`)
+        .join('\n');
+      const keptProblems = pass3.openProblems
+        .filter((o) => o.kept)
+        .map((o) => `- ${o.problem} (${o.sourceNugget})`)
+        .join('\n');
+
+      const res = await fetch('/api/agent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'pass3_handout',
+          config: providerConfig,
+          paperTitle: paper.title,
+          paperText: paper.rawText,
+          summary: pass2Summary,
+          nuggetsText: keptNuggets,
+          openProblemsText: keptProblems,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to draft handout');
+      if (typeof data.handoutMarkdown === 'string') {
+        onUpdatePass3({ ...pass3, handoutMarkdown: data.handoutMarkdown });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to draft handout');
+    } finally {
+      setLoadingHandout(false);
+    }
   };
 
   const handleCopyHandout = async () => {
@@ -354,7 +432,25 @@ export function Pass3View({
         )}
 
         {step === 2 && (
-          <div className="space-y-8">
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-4">
+              <p className="text-sm text-stone-500">
+                Keep nuggets worth remembering, verify links to your library, and pick open problems.
+              </p>
+              <button
+                type="button"
+                onClick={handleGenerateInsights}
+                disabled={loadingInsights}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-60"
+              >
+                {loadingInsights ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                Draft Nuggets, Links &amp; Open Problems
+              </button>
+            </div>
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
               <div>
                 <h2 className="font-serif text-xl font-semibold text-stone-900">
@@ -578,7 +674,20 @@ export function Pass3View({
                   Edit, copy Markdown, or print straight to PDF.
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleGenerateHandout}
+                  disabled={loadingHandout}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-300 disabled:opacity-60"
+                >
+                  {loadingHandout ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  Draft with AI
+                </button>
                 <button
                   type="button"
                   onClick={handleCopyHandout}

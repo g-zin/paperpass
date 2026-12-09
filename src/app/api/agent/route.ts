@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   DEMO_PAPER,
   DEMO_PASS1,
+  DEMO_PASS2_CONNECTIONS,
   DEMO_PASS2_SECTION_QA,
   DEMO_PASS3,
   DEMO_TRIAGE,
@@ -9,9 +10,12 @@ import {
 import { callBYOKModel, parseModelJson } from '@/lib/llm';
 import {
   buildPass1Prompt,
+  buildPass2ConnectionsPrompt,
   buildPass2EvaluatePrompt,
   buildPass2QuestionPrompt,
+  buildPass3HandoutPrompt,
   buildPass3HintPrompt,
+  buildPass3InsightsPrompt,
   buildPass3RebuildDiffPrompt,
   buildSummaryCheckPrompt,
   buildTriagePrompt,
@@ -22,9 +26,12 @@ type AgentAction =
   | 'pass1'
   | 'pass2_question'
   | 'pass2_evaluate'
+  | 'pass2_connections'
   | 'pass2_check_summary'
   | 'pass3_hint'
   | 'pass3_rebuild_diff'
+  | 'pass3_insights'
+  | 'pass3_handout'
   | 'triage';
 
 interface AgentRequestBody {
@@ -33,6 +40,7 @@ interface AgentRequestBody {
   paperText?: string;
   paperTitle?: string;
   libraryTitles?: string[];
+  relatedPaperTitles?: string[];
   sectionId?: string;
   sectionLabel?: string;
   sectionTitle?: string;
@@ -43,6 +51,8 @@ interface AgentRequestBody {
   userAnswer?: string;
   summary?: string;
   reconstruction?: string;
+  nuggetsText?: string;
+  openProblemsText?: string;
   papersList?: string;
   interests?: string;
 }
@@ -212,6 +222,12 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(parseModelJson(raw));
       }
 
+      case 'pass2_connections': {
+        const prompt = buildPass2ConnectionsPrompt(paperText, body.relatedPaperTitles || []);
+        const { raw } = await callBYOKModel(config, prompt);
+        return NextResponse.json(parseModelJson(raw));
+      }
+
       case 'pass2_check_summary': {
         const prompt = buildSummaryCheckPrompt(body.summary || '', paperText);
         const { raw } = await callBYOKModel(config, prompt);
@@ -226,6 +242,27 @@ export async function POST(req: NextRequest) {
 
       case 'pass3_rebuild_diff': {
         const prompt = buildPass3RebuildDiffPrompt(body.reconstruction || '', paperText);
+        const { raw } = await callBYOKModel(config, prompt);
+        return NextResponse.json(parseModelJson(raw));
+      }
+
+      case 'pass3_insights': {
+        const prompt = buildPass3InsightsPrompt(
+          paperText,
+          body.reconstruction || '',
+          body.libraryTitles || []
+        );
+        const { raw } = await callBYOKModel(config, prompt);
+        return NextResponse.json(parseModelJson(raw));
+      }
+
+      case 'pass3_handout': {
+        const prompt = buildPass3HandoutPrompt(
+          body.paperTitle || 'Research Paper',
+          body.summary || '',
+          body.nuggetsText || '',
+          body.openProblemsText || ''
+        );
         const { raw } = await callBYOKModel(config, prompt);
         return NextResponse.json(parseModelJson(raw));
       }
@@ -327,6 +364,25 @@ function handleDemoAction(body: AgentRequestBody) {
       });
     }
 
+    case 'pass2_connections':
+      if (!isDemo) {
+        return NextResponse.json({
+          connections: [
+            {
+              id: 'conn-local-1',
+              paperTitle: 'Related work cited in your uploaded paper',
+              relation: 'extends',
+              otherPaperQuote:
+                'Connect a Gemini, OpenAI, or Anthropic API key to quote specific prior papers automatically.',
+              currentPaperQuote: (body.paperText || '').slice(0, 180).replace(/\s+/g, ' ').trim(),
+              explanation:
+                'Local preview mode: add a BYOK model key in Model settings to generate full two-sided quoted comparisons.',
+            },
+          ],
+        });
+      }
+      return NextResponse.json({ connections: DEMO_PASS2_CONNECTIONS });
+
     case 'pass2_check_summary': {
       const sentences = (body.summary || '')
         .split(/(?<=[.!?])\s+/)
@@ -401,6 +457,52 @@ function handleDemoAction(body: AgentRequestBody) {
         notChallenged: DEMO_PASS3.rebuildDiff?.notChallenged || [],
       });
     }
+
+    case 'pass3_insights':
+      if (!isDemo) {
+        const firstSentence =
+          (body.paperText || '')
+            .replace(/\s+/g, ' ')
+            .split(/(?<=[.!?])\s+/)[0]
+            ?.slice(0, 220) || 'Key claim from your uploaded paper.';
+        return NextResponse.json({
+          nuggets: [
+            {
+              id: 'nug-local-1',
+              title: `Core takeaway from ${body.paperTitle || 'uploaded paper'}`,
+              quote: firstSentence,
+              sourceRef: `[[${body.paperTitle || 'Uploaded Paper'}]] Sec. 1`,
+              synthesis:
+                'Local preview nugget — connect a BYOK key to extract full nuggets, verified links, and open problems.',
+              status: 'proposed',
+            },
+          ],
+          links: [],
+          openProblems: [
+            {
+              id: 'op-local-1',
+              problem: 'Which assumptions or baselines in this paper need independent verification?',
+              whyItMatters:
+                'Connect a BYOK model to generate paper-specific open problems from your rebuild diff.',
+              sourceNugget: `Core takeaway from ${body.paperTitle || 'uploaded paper'}`,
+              kept: true,
+            },
+          ],
+        });
+      }
+      return NextResponse.json({
+        nuggets: DEMO_PASS3.nuggets,
+        links: DEMO_PASS3.links,
+        openProblems: DEMO_PASS3.openProblems,
+      });
+
+    case 'pass3_handout':
+      if (!isDemo) {
+        return NextResponse.json({
+          handoutMarkdown: `# Reading-Group Handout: ${body.paperTitle || 'Uploaded Paper'}\n\n## Summary\n${body.summary || '_Add your verified Pass 2 summary here._'}\n\n## Kept Nuggets\n${body.nuggetsText || '_Keep nuggets in Pass 3 Step 2 to populate this section._'}\n\n## Discussion Questions\n${body.openProblemsText || '1. What assumption in this paper is most likely to break in practice?'}\n`,
+        });
+      }
+      return NextResponse.json({ handoutMarkdown: DEMO_PASS3.handoutMarkdown });
 
     case 'triage':
       return NextResponse.json(DEMO_TRIAGE);

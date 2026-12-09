@@ -297,7 +297,7 @@ export function PaperPassWorkspace() {
         libraryCount={library.length}
       />
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:py-10">
+      <main className="mx-auto max-w-[1240px] px-4 py-8 sm:px-6 lg:py-10">
         {analyzingPass1 && (
           <div className="mb-6 flex items-center gap-3 rounded-2xl border border-stone-300 bg-white p-4 text-xs font-semibold text-stone-800 shadow-xs">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -390,6 +390,10 @@ export function PaperPassWorkspace() {
             key={paper.id}
             paper={paper}
             pass2={pass2}
+            relatedPaperTitles={[
+              ...pass1.innerRing.map((p) => `${p.title} (${p.year})`),
+              ...pass1.outerRingReferences.map((p) => `${p.title} (${p.year})`),
+            ]}
             providerConfig={providerConfig}
             onUpdatePass2={setPass2}
             onProceedToPass3={() => setActivePass(3)}
@@ -407,6 +411,8 @@ export function PaperPassWorkspace() {
             key={paper.id}
             paper={paper}
             pass3={pass3}
+            libraryTitles={library.map((l) => `${l.title} (${l.year})`)}
+            pass2Summary={pass2.userSummary}
             providerConfig={providerConfig}
             onUpdatePass3={setPass3}
             onSaveToLibrary={handleSaveToLibrary}

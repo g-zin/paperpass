@@ -14,6 +14,7 @@ import {
   Eye,
   EyeOff,
   BookOpen,
+  Sparkles,
 } from 'lucide-react';
 import {
   PaperDocument,
@@ -25,6 +26,7 @@ import {
 interface Pass2ViewProps {
   paper: PaperDocument;
   pass2: Pass2Data;
+  relatedPaperTitles: string[];
   providerConfig: ProviderConfig;
   onUpdatePass2: (next: Pass2Data) => void;
   onProceedToPass3: () => void;
@@ -48,6 +50,7 @@ const PASS2_STEPS: Array<{ id: Pass2Step; title: string; short: string }> = [
 export function Pass2View({
   paper,
   pass2,
+  relatedPaperTitles,
   providerConfig,
   onUpdatePass2,
   onProceedToPass3,
@@ -60,6 +63,7 @@ export function Pass2View({
   const [peekText, setPeekText] = useState(false);
   const [answerInput, setAnswerInput] = useState('');
   const [loadingQA, setLoadingQA] = useState(false);
+  const [loadingConnections, setLoadingConnections] = useState(false);
   const [loadingSummary, setLoadingSummary] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -227,6 +231,33 @@ export function Pass2View({
       setError(err instanceof Error ? err.message : 'Evaluation failed');
     } finally {
       setLoadingQA(false);
+    }
+  };
+
+  const handleGenerateConnections = async () => {
+    if (loadingConnections) return;
+    setError(null);
+    setLoadingConnections(true);
+    try {
+      const res = await fetch('/api/agent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'pass2_connections',
+          config: providerConfig,
+          paperText: paper.rawText,
+          relatedPaperTitles,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to compare papers');
+      if (Array.isArray(data.connections)) {
+        onUpdatePass2({ ...pass2, connections: data.connections });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to compare papers');
+    } finally {
+      setLoadingConnections(false);
     }
   };
 
@@ -512,17 +543,34 @@ export function Pass2View({
 
         {step === 2 && (
           <div>
-            <h2 className="font-serif text-xl font-semibold text-stone-900">
-              Compare with Related Papers
-            </h2>
-            <p className="mt-1 text-sm text-stone-500">
-              AI automatically pulls the related papers found in Pass 1 and quotes both sides—you don&apos;t need to upload them.
-            </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-xl font-semibold text-stone-900">
+                  Compare with Related Papers
+                </h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  AI pulls the related papers from Pass 1 and quotes both sides—no need to upload them.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleGenerateConnections}
+                disabled={loadingConnections}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-60"
+              >
+                {loadingConnections ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                {pass2.connections.length > 0 ? 'Refresh Comparisons' : 'Generate Comparisons'}
+              </button>
+            </div>
 
             <div className="mt-6 space-y-4">
               {pass2.connections.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-stone-200 bg-stone-50/70 p-6 text-center text-sm text-stone-500">
-                  No related-paper comparisons generated yet for this uploaded paper. Connect a BYOK model in Model settings to compare against Pass 1 references.
+                  Click <strong>Generate Comparisons</strong> above to compare this paper against its Pass 1 neighbors with verbatim quotes from both sides.
                 </div>
               ) : (
                 pass2.connections.map((conn) => (

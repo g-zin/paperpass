@@ -199,6 +199,47 @@ We assume noise is locally bounded and focus on surface codes as a limitation of
     expect(data.ranked.length).toBeGreaterThanOrEqual(3);
     expect(data.outliers).toHaveLength(5);
   });
+
+  it('supports pass2_connections, pass3_insights, and pass3_handout for custom and demo papers', async () => {
+    const connRes = await POST(
+      makeAgentRequest({
+        action: 'pass2_connections',
+        config: DEMO_CONFIG,
+        paperTitle: 'Custom Compiler Paper',
+        paperText: 'We introduce a novel compiler optimization that achieves 40% speedup.',
+        relatedPaperTitles: ['Prior Compiler (2022)'],
+      })
+    );
+    expect(connRes.status).toBe(200);
+    const connData = await connRes.json();
+    expect(connData.connections.length).toBeGreaterThanOrEqual(1);
+
+    const insightsRes = await POST(
+      makeAgentRequest({
+        action: 'pass3_insights',
+        config: DEMO_CONFIG,
+        paperTitle: 'Custom Compiler Paper',
+        paperText: 'We introduce a novel compiler optimization that achieves 40% speedup.',
+      })
+    );
+    expect(insightsRes.status).toBe(200);
+    const insightsData = await insightsRes.json();
+    expect(insightsData.nuggets.length).toBeGreaterThanOrEqual(1);
+    expect(insightsData.openProblems.length).toBeGreaterThanOrEqual(1);
+
+    const handoutRes = await POST(
+      makeAgentRequest({
+        action: 'pass3_handout',
+        config: DEMO_CONFIG,
+        paperTitle: 'Custom Compiler Paper',
+        paperText: 'We introduce a novel compiler optimization that achieves 40% speedup.',
+        summary: 'A fast compiler pass.',
+      })
+    );
+    expect(handoutRes.status).toBe(200);
+    const handoutData = await handoutRes.json();
+    expect(handoutData.handoutMarkdown).toContain('Custom Compiler Paper');
+  });
 });
 
 describe('/api/ingest POST handler (IEEE & Academic Section Parsing)', () => {

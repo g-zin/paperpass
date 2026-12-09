@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  BookOpen,
   Tablet,
   KeyRound,
   Upload,
@@ -14,6 +13,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { ProviderConfig } from '@/lib/types';
+import { PaperPassLogo } from './PaperPassLogo';
 
 interface TopBarProps {
   providerConfig: ProviderConfig;
@@ -67,15 +67,15 @@ export function TopBar({
 
   return (
     <header className="no-print sticky top-0 z-30 border-b border-stone-200/80 bg-[#F6F5F1]/92 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
-        {/* Brand */}
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-900 text-stone-50 shadow-xs">
-            <BookOpen className="h-4 w-4" />
+      <div className="mx-auto flex h-15 max-w-[1240px] items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6">
+        {/* Bespoke Brand Mark */}
+        <div className="flex shrink-0 items-center gap-2.5">
+          <PaperPassLogo className="h-9 w-9" />
+          <div className="flex items-baseline gap-1.5">
+            <span className="font-serif text-lg font-bold tracking-tight text-stone-900 sm:text-xl">
+              Paper<span className="text-blue-700">Pass</span>
+            </span>
           </div>
-          <span className="font-serif text-base font-semibold tracking-tight text-stone-900 sm:text-lg">
-            PaperPass
-          </span>
         </div>
 
         {/* Clean, Zero-Clutter Right Controls (Mobile-safe within 390px) */}

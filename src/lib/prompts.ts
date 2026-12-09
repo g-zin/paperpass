@@ -190,3 +190,87 @@ Return ONLY valid JSON:
   "outliers": [{ "title": "string", "reason": "well-cited or intriguing outlier outside reader's usual focus to avoid echo chamber" }]
 }`;
 }
+
+export function buildPass2ConnectionsPrompt(
+  paperText: string,
+  relatedPaperTitles: string[]
+): string {
+  const neighbors =
+    relatedPaperTitles.length > 0
+      ? relatedPaperTitles.join('; ')
+      : 'the key references cited in this paper';
+
+  return `Pass 2 Connections rule: "${KESHAV_PROMPTS.pass2Connections}"
+Related papers from Pass 1: ${neighbors}
+
+Compare this paper with 2–4 of its most relevant related papers. For each, state whether this paper agrees, extends, contradicts, or agrees_and_extends, and quote BOTH sides.
+
+Return ONLY valid JSON:
+{
+  "connections": [
+    {
+      "id": "conn-1",
+      "paperTitle": "Author (Year) — Title",
+      "relation": "agrees|extends|contradicts|agrees_and_extends",
+      "otherPaperQuote": "verbatim quote or cited statement from related paper",
+      "currentPaperQuote": "verbatim quote from this paper with Sec. location",
+      "explanation": "1-2 sentence explanation"
+    }
+  ]
+}
+
+PAPER TEXT:
+${paperText.slice(0, 36000)}`;
+}
+
+export function buildPass3InsightsPrompt(
+  paperText: string,
+  rebuildNotes: string,
+  libraryTitles: string[]
+): string {
+  const libList = libraryTitles.length > 0 ? libraryTitles.join('; ') : 'None yet';
+
+  return `Pass 3 Nuggets, Links & Open Problems rules:
+- Links prompt: "${KESHAV_PROMPTS.pass3Links}"
+- Open problems prompt: "${KESHAV_PROMPTS.pass3OpenProblems}"
+Reader's library: ${libList}
+Reader's Pass 3 rebuild notes: ${rebuildNotes || 'None provided'}
+
+Extract 3–4 atomic nuggets (verbatim quote + exact Sec. source), 2–3 candidate links (quoting both sides so the reader can verify), and 3–5 open problems (each stating why it matters and which nugget it comes from).
+
+Return ONLY valid JSON:
+{
+  "nuggets": [
+    { "id": "nug-1", "title": "concise claim/method title", "quote": "verbatim quote", "sourceRef": "[[Paper]] Sec. X", "synthesis": "1 line takeaway", "status": "proposed" }
+  ],
+  "links": [
+    { "id": "lnk-1", "nuggetId": "nug-1", "nuggetTitle": "matching nugget title", "targetTitle": "[[Related Paper or Project]]", "targetType": "library|project", "relation": "fits|changes|agrees|extends|contradicts", "explanation": "1 line explanation", "quoteBothSides": "quoted evidence from both sides", "status": "pending" }
+  ],
+  "openProblems": [
+    { "id": "op-1", "problem": "open research question", "whyItMatters": "1 line why it matters", "sourceNugget": "nugget title", "kept": true }
+  ]
+}
+
+PAPER TEXT:
+${paperText.slice(0, 36000)}`;
+}
+
+export function buildPass3HandoutPrompt(
+  paperTitle: string,
+  summary: string,
+  nuggetsText: string,
+  openProblemsText: string
+): string {
+  return `Pass 3 Dissemination rule: "${KESHAV_PROMPTS.pass3Handout}"
+Paper: ${paperTitle}
+Pass 2 Summary: ${summary || 'Not provided'}
+Kept Nuggets:
+${nuggetsText || 'None yet'}
+Kept Open Problems:
+${openProblemsText || 'None yet'}
+
+Return ONLY valid JSON:
+{
+  "handoutMarkdown": "# Reading-Group Handout: ... (clean one-page Markdown with 1 discussion question per open problem and every source link preserved)"
+}`;
+}
