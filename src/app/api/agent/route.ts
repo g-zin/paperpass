@@ -16,7 +16,7 @@ import {
   buildSummaryCheckPrompt,
   buildTriagePrompt,
 } from '@/lib/prompts';
-import { ProviderConfig } from '@/lib/types';
+import { HighlightCategory, PaperHighlight, ProviderConfig } from '@/lib/types';
 
 type AgentAction =
   | 'pass1'
@@ -31,6 +31,7 @@ interface AgentRequestBody {
   action: AgentAction;
   config: ProviderConfig;
   paperText?: string;
+  paperTitle?: string;
   libraryTitles?: string[];
   sectionId?: string;
   sectionLabel?: string;
@@ -44,6 +45,108 @@ interface AgentRequestBody {
   reconstruction?: string;
   papersList?: string;
   interests?: string;
+}
+
+/**
+ * Checks whether the incoming paperText is our built-in Demo Paper
+ * vs. a real custom PDF / URL uploaded by the user.
+ */
+function isBuiltInDemoPaper(paperText?: string): boolean {
+  if (!paperText || !paperText.trim()) return true;
+  return paperText.includes('How Trustworthy is Your CI Accelerator') ||
+    paperText.includes('43.83 percentage point difference across ten projects');
+}
+
+/**
+ * Local zero-API-key heuristic Pass 1 analyzer for custom uploaded PDFs / URLs
+ * so users NEVER see the Demo Paper overwrite their own uploaded paper!
+ */
+function analyzeCustomPaperLocally(paperText: string, fallbackTitle?: string) {
+  const clean = paperText.replace(/\s+/g, ' ').trim();
+  const sentences = clean
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 35 && s.length <= 340);
+
+  const firstLines = paperText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 5 && l.length < 140);
+
+  const detectedTitle = fallbackTitle || firstLines[0] || 'Uploaded Research Paper';
+  const abstract = sentences.slice(0, 4).join(' ') || clean.slice(0, 400);
+
+  const pickHighlights = (
+    category: HighlightCategory,
+    regex: RegExp,
+    limit = 3
+  ): PaperHighlight[] => {
+    const matches = sentences.filter((s) => regex.test(s)).slice(0, limit);
+    return matches.map((quote, idx) => ({
+      id: `hl-${category}-${idx + 1}`,
+      category,
+      quote,
+      section: idx === 0 ? 'Abstract / Intro' : `Sec. ${idx + 1}`,
+    }));
+  };
+
+  const highlights: PaperHighlight[] = [
+    ...pickHighlights('research_question', /\b(research question|rq\d*:|we investigate|we study|how does|problem|challenge|bottleneck)\b/i, 3),
+    ...pickHighlights('claim', /\b(we propose|we introduce|we conclude|we show|outperform|our approach|we present)\b/i, 3),
+    ...pickHighlights('evidence', /\b(\d+(?:\.\d+)?%|table \d|figure \d|experiment|evaluat|benchmark|results show|we find)\b/i, 3),
+    ...pickHighlights('assumption', /\b(assum|threat to validity|limitation|we focus on|we select|only support|restrict)\b/i, 3),
+  ];
+
+  // Ensure at least one highlight exists if regexes matched sparsely
+  if (highlights.length === 0 && sentences.length > 0) {
+    highlights.push({
+      id: 'hl-fallback-1',
+      category: 'claim',
+      quote: sentences[0],
+      section: 'Sec. 1',
+    });
+  }
+
+  return {
+    title: detectedTitle,
+    authors: 'Extracted from uploaded paper (connect an AI key for full metadata)',
+    year: new Date().getFullYear(),
+    venue: 'Uploaded PDF / URL (Local Preview — add BYOK key for full AI depth)',
+    abstract,
+    pass1: {
+      background: [
+        {
+          id: 'bg-custom-1',
+          concept: 'Core domain terminology in this paper',
+          definition: 'Local preview mode extracted key sentences directly from your PDF. Connect Gemini, OpenAI, or Anthropic in Model settings for deep background pointers.',
+          source: detectedTitle,
+          essential: true,
+          status: 'unmarked',
+        },
+      ],
+      innerRing: [],
+      outerRingReferences: [],
+      outerRingCitedBy: [],
+      keyAuthors: [],
+      topVenues: [],
+      highlights,
+      fiveCs: {
+        category: 'Uploaded research paper (connect a BYOK model for full automated Five Cs).',
+        context: 'See extracted sections and highlights; connect Gemini/OpenAI/Anthropic to map references & citations.',
+        correctness: 'Review the highlighted Evidence and Assumption quotes directly against the paper text.',
+        contributions: highlights.find((h) => h.category === 'claim')?.quote || abstract.slice(0, 220),
+        clarity: 'Inspect the extracted sections in Pass 2 to read and test your understanding.',
+      },
+      decision: 'pending',
+      readingPlan: {
+        questions: [
+          'What is the main problem this paper solves, and what evidence supports its strongest claim?',
+          'Which assumptions or threats to validity limit the results?',
+        ],
+        lookups: ['Connect a Gemini, OpenAI, or Anthropic API key for deep AI-assisted Pass 1–3 analysis.'],
+      },
+    },
+  };
 }
 
 export async function POST(req: NextRequest) {
@@ -66,7 +169,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Demo Mode: 100% functional zero-API-key experience grounded in Vaswani (2017)
+    // Demo Mode: Built-in Zeng et al. (2024) OR real local analysis for custom uploaded papers
     if (config.provider === 'demo') {
       return handleDemoAction(body);
     }
@@ -83,7 +186,7 @@ export async function POST(req: NextRequest) {
 
       case 'pass2_question': {
         const prompt = buildPass2QuestionPrompt(
-          body.sectionLabel || '§1',
+          body.sectionLabel || 'Sec. 1',
           body.sectionTitle || 'Section',
           paperText,
           body.ladderStep ?? 0,
@@ -95,7 +198,7 @@ export async function POST(req: NextRequest) {
 
       case 'pass2_evaluate': {
         const prompt = buildPass2EvaluatePrompt(
-          body.sectionLabel || '§1',
+          body.sectionLabel || 'Sec. 1',
           body.question || '',
           body.userAnswer || '',
           paperText
@@ -138,8 +241,13 @@ export async function POST(req: NextRequest) {
 }
 
 function handleDemoAction(body: AgentRequestBody) {
+  const isDemo = isBuiltInDemoPaper(body.paperText);
+
   switch (body.action) {
     case 'pass1':
+      if (!isDemo && body.paperText) {
+        return NextResponse.json(analyzeCustomPaperLocally(body.paperText, body.paperTitle));
+      }
       return NextResponse.json({
         title: DEMO_PAPER.title,
         authors: DEMO_PAPER.authors,
@@ -151,9 +259,15 @@ function handleDemoAction(body: AgentRequestBody) {
       });
 
     case 'pass2_question': {
+      if (!isDemo) {
+        return NextResponse.json({
+          question: `In ${body.sectionLabel || 'this section'} (${body.sectionTitle || 'Section'}), what core problem or claim is introduced, and what evidence or assumption backs it up?`,
+          ladderStep: body.ladderStep ?? 0,
+        });
+      }
       const qa =
-        DEMO_PASS2_SECTION_QA[body.sectionId || 'sec-3-2-1'] ||
-        DEMO_PASS2_SECTION_QA['sec-3-2-1'];
+        DEMO_PASS2_SECTION_QA[body.sectionId || 'sec-1'] ||
+        DEMO_PASS2_SECTION_QA['sec-1'];
       return NextResponse.json({
         question: qa.question,
         ladderStep: body.ladderStep ?? 0,
@@ -161,22 +275,21 @@ function handleDemoAction(body: AgentRequestBody) {
     }
 
     case 'pass2_evaluate': {
-      const qa =
-        DEMO_PASS2_SECTION_QA[body.sectionId || 'sec-3-2-1'] ||
-        DEMO_PASS2_SECTION_QA['sec-3-2-1'];
-      const answerLower = (body.userAnswer || '').toLowerCase();
-
-      // If reader asks a question about additive attention (worked example in paper!)
-      if (answerLower.includes('additive')) {
+      if (!isDemo) {
+        const snippet = (body.paperText || '').slice(0, 220).replace(/\s+/g, ' ').trim();
         return NextResponse.json({
           feedback:
-            'The paper says additive and dot-product attention have similar theoretical complexity, but dot-product attention is much faster and more space-efficient in practice because it can be implemented as optimized matrix multiplication.',
-          verdict: 'right',
-          quote:
-            'Dot-product attention is much faster and more space-efficient in practice, since it can be implemented using highly optimized matrix multiplication code.',
-          location: 'Sec. 3.2.1, quoted',
+            'Good reflection. For deep section-by-section grading against your uploaded PDF, connect a Gemini, OpenAI, or Anthropic API key in Model settings.',
+          verdict: 'partial',
+          quote: snippet,
+          location: body.sectionLabel || 'Uploaded paper',
         });
       }
+
+      const qa =
+        DEMO_PASS2_SECTION_QA[body.sectionId || 'sec-1'] ||
+        DEMO_PASS2_SECTION_QA['sec-1'];
+      const answerLower = (body.userAnswer || '').toLowerCase();
 
       const hits = qa.expectedKeywords.filter((kw) => answerLower.includes(kw)).length;
       const isStrong = hits >= 2;
@@ -194,39 +307,71 @@ function handleDemoAction(body: AgentRequestBody) {
         .map((s) => s.trim())
         .filter(Boolean);
 
+      if (!isDemo) {
+        return NextResponse.json({
+          checked: sentences.map((sentence) => ({
+            sentence,
+            citation: 'Uploaded paper',
+            flag: /\b(always|every|all|100%|never)\b/i.test(sentence)
+              ? '(!) AI (Local preview): Broad universal wording detected — double-check whether the uploaded paper supports this claim, or connect a BYOK key for deep verification.'
+              : undefined,
+          })),
+        });
+      }
+
       const checked = sentences.map((sentence) => {
         const lower = sentence.toLowerCase();
         if (
+          lower.includes('every language') ||
+          lower.includes('all languages') ||
+          lower.includes('always') ||
+          lower.includes('100%') ||
           lower.includes('every sequence') ||
-          lower.includes('every task') ||
-          lower.includes('all sequence') ||
-          lower.includes('all task')
+          lower.includes('all sequence')
         ) {
           return {
             sentence,
-            citation: 'Sec. 6',
-            flag: '(!) AI: The paper tests two machine translation tasks (WMT14 En-De, En-Fr) and English constituency parsing—not every sequence task.',
+            citation: 'Sec. II-A, Sec. III',
+            flag: '(!) AI: The study only evaluates Python/pytest projects with 1 PA and 1 ML product, and neither product is 100% consistent (PA aligns 40%–76% of failing builds).',
           };
         }
-        if (lower.includes('parallel') || lower.includes('faster') || lower.includes('cheaper')) {
-          return { sentence, citation: 'Sec. 5, Sec. 6', flag: undefined };
+        if (lower.includes('43.83') || lower.includes('pa') || lower.includes('trustworth')) {
+          return { sentence, citation: 'Abstract, Table I', flag: undefined };
         }
-        return { sentence, citation: 'Sec. 3, Sec. 4', flag: undefined };
+        return { sentence, citation: 'Sec. I, Sec. III', flag: undefined };
       });
 
       return NextResponse.json({ checked });
     }
 
     case 'pass3_hint':
+      if (!isDemo) {
+        return NextResponse.json({
+          hint: 'Re-check the methodology and assumptions sections of your uploaded paper: what boundary condition or baseline did the authors rely on? (Connect a Gemini, OpenAI, or Anthropic key for tailored hints.)',
+        });
+      }
       return NextResponse.json({
-        hint: 'Assume the components of the query q and key k are independent random variables with mean 0 and variance 1. What is the variance of a single product q_i * k_i? Now what is the variance of a sum of d_k such products?',
+        hint: 'Check Sec. II-D and Sec. III: what commits were used to train the ML classifier before evaluating the 50 failing commits, and how does Equation (1) behave when a repo has only 1–3 failing tests?',
       });
 
     case 'pass3_rebuild_diff': {
+      if (!isDemo) {
+        return NextResponse.json({
+          leftOut: [
+            'Check whether your reconstruction covers the evaluation setup, datasets/baselines, and threats to validity from your uploaded paper.',
+          ],
+          added: [
+            'Review any implementation choices you introduced that are not explicitly stated in the paper.',
+          ],
+          notChallenged: [
+            'Connect a Gemini, OpenAI, or Anthropic API key in Model settings to run a full line-by-line gap diff against your uploaded PDF.',
+          ],
+        });
+      }
       const recon = (body.reconstruction || '').toLowerCase();
       const leftOut = [...(DEMO_PASS3.rebuildDiff?.leftOut || [])];
-      if (!recon.includes('residual') && !recon.includes('norm')) {
-        leftOut.push('Residual connections and Layer Normalization around each sub-layer (§3.1).');
+      if (!recon.includes('scott') && !recon.includes('manual')) {
+        leftOut.push('Manual labeling of CI outcomes (DE2) to exclude CI-vs-local inconsistencies (Sec. II-C).');
       }
       return NextResponse.json({
         leftOut,

@@ -80,7 +80,7 @@ export function IngestModal({ open, onClose, onLoadDemo, onIngested }: IngestMod
           <div>
             <h2 className="font-serif text-xl font-bold text-stone-900">Load a Research Paper</h2>
             <p className="text-xs text-stone-500">
-              Paste an arXiv / PDF link, upload a PDF, or try the built-in Vaswani (2017) demo.
+              Paste an arXiv / PDF link, upload a PDF, or try the built-in Zeng et al. (2024) demo.
             </p>
           </div>
           <button
@@ -106,10 +106,10 @@ export function IngestModal({ open, onClose, onLoadDemo, onIngested }: IngestMod
             <Sparkles className="h-4 w-4 text-amber-700" />
             <div>
               <p className="text-xs font-bold text-amber-950">
-                Try Built-in Demo: Vaswani et al. (2017) — Attention Is All You Need
+                Try Built-in Demo: Zeng et al. (IEEE Software 2024) — How Trustworthy is Your CI Accelerator?
               </p>
               <p className="text-[11px] text-amber-800">
-                Exact worked example from Appendix A of Keshav &amp; Ganjali (2026) · Zero API key needed
+                Full 9-section empirical study with 16 verbatim 4-color highlights · Zero API key needed
               </p>
             </div>
           </div>

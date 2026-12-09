@@ -505,7 +505,7 @@ export function Pass2View({
                     onUpdatePass2({
                       ...pass2,
                       userSummary:
-                        'Replace recurrence with attention, so every position sees every other in one step. Training then runs in parallel, so it is faster and cheaper. It beats recurrent models on every sequence task.',
+                        'PA-accelerated CI builds align 43.83 percentage points more often than ML-accelerated builds on failing commits. Both approaches achieve 100% accuracy across every language and test framework.',
                     })
                   }
                   className="text-xs font-medium text-stone-600 underline hover:text-stone-900"

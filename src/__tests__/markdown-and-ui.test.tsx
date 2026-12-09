@@ -25,62 +25,64 @@ afterEach(() => {
 describe('Obsidian Markdown exporters', () => {
   it('generates Pass 1 Markdown with Five Cs, wikilinks, highlights, and reading plan', () => {
     const md = generatePass1Markdown(DEMO_PAPER, DEMO_PASS1);
-    expect(md).toContain('# Ashish Vaswani 2017 - Attention Is All You Need');
+    expect(md).toContain(
+      '# Zhili Zeng 2024 - How Trustworthy is Your CI Accelerator? A Comparison of the Trustworthiness of CI Acceleration Products'
+    );
     expect(md).toContain('## Five Cs');
-    expect(md).toContain('[[Long Short-Term Memory (LSTM)]]');
+    expect(md).toContain(
+      '[[Accelerating Continuous Integration by Caching Environments and Inferring Dependencies]]'
+    );
     expect(md).toContain('**[RESEARCH_QUESTION]**');
     expect(md).toContain('## Reading plan for Pass 2');
   });
 
   it('generates Pass 2 Markdown with Q&A quotes, checked summary flags, and connections', () => {
     const pass2: Pass2Data = {
-      sectionsRead: ['sec-3-2-1'],
-      activeSectionId: 'sec-3-2-1',
+      sectionsRead: ['sec-1'],
+      activeSectionId: 'sec-1',
       qaHistory: [
         {
           id: 'q1',
-          sectionId: 'sec-3-2-1',
-          sectionLabel: '§3.2.1',
+          sectionId: 'sec-1',
+          sectionLabel: 'Sec. I',
           role: 'ai',
-          content: 'Why divide by sqrt(d_k)?',
-          quote: 'pushing the softmax function into regions where it has extremely small gradients.',
-          location: '§3.2.1',
+          content: 'How do PA and ML acceleration products decide which tests to skip?',
+          quote: 'Program Analysis (PA) acceleration products rely on rule-based analysis conducted before the build process.',
+          location: 'Sec. I',
         },
         {
           id: 'u1',
-          sectionId: 'sec-3-2-1',
-          sectionLabel: '§3.2.1',
+          sectionId: 'sec-1',
+          sectionLabel: 'Sec. I',
           role: 'user',
-          content: 'To avoid softmax saturation.',
+          content: 'PA uses dependency graphs; ML uses historical commit/test data.',
         },
       ],
       connections: DEMO_PASS2_CONNECTIONS,
       userSummary: '',
       checkedSummary: [
         {
-          sentence: 'It beats recurrent models on every sequence task.',
-          citation: 'Sec. 6',
-          flag: '(!) AI: Only tested on two translation tasks and parsing.',
+          sentence: 'PA is 100% consistent across every language.',
+          citation: 'Sec. II-A, Sec. III',
+          flag: '(!) AI: Only evaluates Python/pytest projects and PA aligns 40%–76% of failing builds.',
         },
       ],
     };
 
     const md = generatePass2Markdown(DEMO_PAPER, pass2);
     expect(md).toContain('## Q&A');
-    expect(md).toContain('pushing the softmax function');
-    expect(md).toContain('(!) AI: Only tested on two translation tasks');
-    expect(md).toContain('[[Bahdanau et al. (2015) — Attention for Translation]]');
+    expect(md).toContain('rule-based analysis conducted before the build process');
+    expect(md).toContain('(!) AI: Only evaluates Python/pytest projects');
+    expect(md).toContain('[[Gallaba et al. (2021) — Accelerating CI by Caching & Inferring Dependencies]]');
   });
 
   it('generates Nuggets Markdown only for kept nuggets and accepted links', () => {
     const md = generateNuggetsMarkdown(DEMO_PAPER, DEMO_PASS3);
-    expect(md).toContain('# Self-attention connects any two positions in one step');
+    expect(md).toContain('# PA aligns +43.83pp more often than ML on failing builds');
     expect(md).toContain('## Accepted Links');
-    expect(md).toContain('[[Hochreiter 1997 - LSTM]]');
+    expect(md).toContain('[[Gallaba 2021 - Accelerating CI]]');
     // Proposed nugget (nug-4) must not be exported
-    expect(md).not.toContain('Decoder self-attention is masked');
-    // Pending link (lnk-3) must not be exported
-    expect(md).not.toContain('[[Gehring 2017 - Convolutional seq2seq]]');
+    expect(md).not.toContain('Developers prefer a correct build over a fast one');
 
     const emptyMd = generateNuggetsMarkdown(DEMO_PAPER, {
       ...DEMO_PASS3,
@@ -91,11 +93,15 @@ describe('Obsidian Markdown exporters', () => {
 });
 
 describe('PaperPassWorkspace UI integration', () => {
-  it('loads Vaswani 2017 in Demo Mode, toggles E-Ink mode, and navigates Pass 1 step-by-step', () => {
+  it('loads Zeng et al. (2024) in Demo Mode, toggles E-Ink mode, and navigates Pass 1 step-by-step', () => {
     render(<PaperPassWorkspace />);
 
-    // Demo Mode loads Vaswani 2017 on Pass 1
-    expect(screen.getByText('Attention Is All You Need')).toBeInTheDocument();
+    // Demo Mode loads Zeng et al. (2024) on Pass 1
+    expect(
+      screen.getByText(
+        'How Trustworthy is Your CI Accelerator? A Comparison of the Trustworthiness of CI Acceleration Products'
+      )
+    ).toBeInTheDocument();
     expect(screen.getByTitle('Change AI Model or API Key')).toHaveTextContent(/Demo/i);
 
     // E-Ink mode toggles data-eink="true" on document.documentElement
@@ -138,7 +144,8 @@ describe('PaperPassWorkspace UI integration', () => {
         return {
           ok: true,
           json: async () => ({
-            question: 'Why are the dot products divided by √d_k in scaled dot-product attention?',
+            question:
+              'What is the fundamental difference between how PA and ML acceleration products decide which tests to skip?',
             ladderStep: 0,
           }),
         } as Response;
@@ -149,9 +156,9 @@ describe('PaperPassWorkspace UI integration', () => {
           json: async () => ({
             checked: [
               {
-                sentence: 'It beats recurrent models on every sequence task.',
-                citation: 'Sec. 6',
-                flag: '(!) AI: Only tested on two translation tasks and parsing.',
+                sentence: 'PA is 100% consistent across every language.',
+                citation: 'Sec. II-A, Sec. III',
+                flag: '(!) AI: Only evaluates Python/pytest projects and PA aligns 40%–76% of failing builds.',
               },
             ],
           }),
@@ -165,27 +172,29 @@ describe('PaperPassWorkspace UI integration', () => {
     // Switch to Pass 2 and verify inline Reading Pane is shown before unlocking Q&A
     const nav = screen.getByRole('navigation', { name: /Three-pass workflow/i });
     fireEvent.click(within(nav).getByRole('button', { name: /Pass 2/i }));
-    expect(screen.getByText(/Reading Pane · Sec\. 3\.2\.1/i)).toBeInTheDocument();
+    expect(screen.getByText(/Reading Pane · Sec\. I/i)).toBeInTheDocument();
     expect(screen.getByText(/^Read First$/i)).toBeInTheDocument();
 
-    // Confirm reading Sec. 3.2.1 hides reading pane and unlocks Socratic dialogue
+    // Confirm reading Sec. I hides reading pane and unlocks Socratic dialogue
     const confirmBtn = screen.getByRole('button', {
-      name: /I've read Sec\. 3\.2\.1 — Hide Text & Ask Question/i,
+      name: /I've read Sec\. I — Hide Text & Ask Question/i,
     });
     fireEvent.click(confirmBtn);
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Why are the dot products divided by √d_k in scaled dot-product attention\?/i)
+        screen.getByText(
+          /What is the fundamental difference between how PA and ML acceleration products decide which tests to skip\?/i
+        )
       ).toBeInTheDocument();
     });
-    expect(screen.queryByText(/Reading Pane · Sec\. 3\.2\.1/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Reading Pane · Sec\. I/i)).not.toBeInTheDocument();
     expect(screen.getByText(/^Q&A Active$/i)).toBeInTheDocument();
 
     // Step 1 -> Step 2: Compare
     fireEvent.click(screen.getByRole('button', { name: /Next: Compare/i }));
     expect(screen.getByRole('heading', { name: /Compare with Related Papers/i })).toBeInTheDocument();
-    expect(screen.getByText(/Bahdanau et al\. \(2015\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Gallaba et al\. \(2021\)/i)).toBeInTheDocument();
 
     // Step 2 -> Step 3: Summary
     fireEvent.click(screen.getByRole('button', { name: /Next: Summary/i }));
@@ -196,7 +205,7 @@ describe('PaperPassWorkspace UI integration', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/\(!\) AI: Only tested on two translation tasks and parsing\./i)
+        screen.getByText(/\(!\) AI: Only evaluates Python\/pytest projects/i)
       ).toBeInTheDocument();
     });
   });

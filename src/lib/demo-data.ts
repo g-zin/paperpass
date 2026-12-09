@@ -8,72 +8,109 @@ import {
 } from './types';
 
 /**
- * Built-in Zero-Key Demo Mode:
- * Exact worked example from Appendix A of Keshav & Ganjali (2026) —
- * Vaswani et al. (2017), "Attention Is All You Need".
+ * Built-in Zero-Key Demo Paper:
+ * Zhili Zeng et al. (IEEE Software 2024),
+ * "How Trustworthy is Your CI Accelerator? A Comparison of the Trustworthiness of CI Acceleration Products"
+ * https://rebels.cs.uwaterloo.ca/papers/ieeesw2024_zeng.pdf
  */
 export const DEMO_PAPER: PaperDocument = {
-  id: 'vaswani-2017-attention',
-  title: 'Attention Is All You Need',
-  authors:
-    'Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Łukasz Kaiser, Illia Polosukhin',
-  year: 2017,
-  venue: 'NeurIPS 2017 (Advances in Neural Information Processing Systems 30)',
-  sourceUrl: 'https://arxiv.org/abs/1706.03762',
+  id: 'zeng-2024-ci-accelerator',
+  title: 'How Trustworthy is Your CI Accelerator? A Comparison of the Trustworthiness of CI Acceleration Products',
+  authors: 'Zhili Zeng, Tao Xiao, Maxime Lamothe, Hideaki Hata, Shane McIntosh',
+  year: 2024,
+  venue: 'IEEE Software 2024 (University of Waterloo, NAIST, Polytechnique Montréal, Shinshu University)',
+  sourceUrl: 'https://rebels.cs.uwaterloo.ca/papers/ieeesw2024_zeng.pdf',
   abstract:
-    'The dominant sequence transduction models are based on complex recurrent or convolutional neural networks that include an encoder and a decoder. We propose a new simple network architecture, the Transformer, based solely on attention mechanisms, dispensing with recurrence and convolutions entirely. Experiments on two machine translation tasks show these models to be superior in quality while being more parallelizable and requiring significantly less time to train.',
+    'The practice of Continuous Integration (CI) allows developers to quickly integrate and verify projects modifications. Thus, CI acceleration products are a boon to developers seeking rapid feedback. However, if outcomes vary between accelerated and non-accelerated settings, the trustworthiness of the acceleration is called into question. In this paper, we study the trustworthiness of two CI acceleration products, one based on program analysis (PA) and the other on machine learning (ML). We re-execute 50 failing builds from ten open-source projects in non-accelerated (baseline), PA-accelerated, and ML-accelerated settings. We find that when applied to known failing builds, PA-accelerated builds more often (43.83 percentage point difference across ten projects) align with the non-accelerated build results. We conclude that while there is still room for improvement for both CI acceleration products, the selected PA-product currently provides a more trustworthy signal of build outcomes than the ML-product.',
   rawText: `Abstract
-The dominant sequence transduction models are based on complex recurrent or convolutional neural networks that include an encoder and a decoder. We propose a new simple network architecture, the Transformer, based solely on attention mechanisms, dispensing with recurrence and convolutions entirely. Experiments on two machine translation tasks show these models to be superior in quality while being more parallelizable and requiring significantly less time to train. Our model achieves 28.4 BLEU on the WMT 2014 English-to-German translation task, improving over the existing best results, including ensembles, by over 2 BLEU.
+The practice of Continuous Integration (CI) allows developers to quickly integrate and verify projects modifications. However, if outcomes vary between accelerated and non-accelerated settings, the trustworthiness of the acceleration is called into question. In this paper, we study the trustworthiness of two CI acceleration products, one based on program analysis (PA) and the other on machine learning (ML). We re-execute 50 failing builds from ten open-source projects in non-accelerated (baseline), PA-accelerated, and ML-accelerated settings. We find that when applied to known failing builds, PA-accelerated builds more often (43.83 percentage point difference across ten projects) align with the non-accelerated build results. We conclude that while there is still room for improvement for both CI acceleration products, the selected PA-product currently provides a more trustworthy signal of build outcomes than the ML-product.
 
-Section 1: Introduction
-Recurrent models typically factor computation along the symbol positions of the input and output sequences. This inherently sequential nature precludes parallelization within training examples, which becomes critical at longer sequence lengths, as memory constraints limit batching across examples. The Transformer relies entirely on an attention mechanism to draw global dependencies between input and output.
+Section I: Introduction
+Invariably, CI acceleration achieves speed-up by omitting steps (or jobs) during the CI process by either determining that (a) artifacts can be shared between CI jobs; or (b) the outcome and output of the step is unlikely to change based on the modified code. Program Analysis (PA) acceleration products rely on rule-based analysis conducted before the build process to determine safe ways to accelerate subsequent builds. CI acceleration products based on Machine Learning (ML) rely on historical tendencies to determine when steps can be safely skipped. Even if a product performs well in the trade-off between time costs and benefits, if it mislabels change sets (e.g., a faulty build passes), then it may result in more work for developers. Previous research has shown that the CI outcomes of CI acceleration are consistent. However, builds can have failing outcomes for multiple reasons, and these may not be consistent when using CI acceleration. This can allow some bugs to slip through CI when acceleration is in use. The PA and ML based techniques provide an average acceleration of 80.98% and 75.96% in our studied projects, respectively. This results in a total of 100,000 builds. RQ: How does the trustworthiness of CI acceleration products compare?
 
-Section 3.2.1: Scaled Dot-Product Attention
-We compute the dot products of the query with all keys, divide each by sqrt(d_k), and apply a softmax function to obtain the weights on the values. Footnote 4: To illustrate why the dot products get large, assume that the components of q and k are independent random variables with mean 0 and variance 1. Then their dot product has mean 0 and variance d_k. We suspect that for large values of d_k, the dot products grow large in magnitude, pushing the softmax function into regions where it has extremely small gradients. Dot-product attention is much faster and more space-efficient in practice, since it can be implemented using highly optimized matrix multiplication code.
+Section II-A: Data Filtering
+To mitigate the influence of different programming languages on our experimental results, we select projects that use a single programming language. We focus on Python because it is the only language that is supported by both of our selected acceleration products. After applying our first filter, 549,098 projects survive. We select the pytest framework because previous research demonstrated that it has a more stable performance profile than other testing frameworks. After applying our second filter, 29,849 projects survive. The lack of variegation with respect to community, programming language and test framework might be considered an external threat to the validity of this study.
 
-Section 3.5: Positional Encoding
-Since our model contains no recurrence and no convolution, in order for the model to make use of the order of the sequence, we must inject some information about the relative or absolute position of the tokens in the sequence. We use sine and cosine functions of different frequencies. We also experimented with using learned positional embeddings instead, and found that the two versions produced nearly identical results (Table 3, row E).
+Section II-B: Project Ranking
+Repositories with a large number of commits and files contain more code changes, and are more likely to offer an adequate volume of data for validation. We expect the time consumed by the build of a studied project to be large enough to perform a meaningful analysis of trustworthiness. To obtain a diverse set of projects from which reliable conclusions can be drawn, we exclude projects from previously sampled domains, selecting the next highest-ranked project from another domain as a replacement. Finally, we obtain 10 studied projects, from different domains, shown in Table I.
 
-Section 4: Why Self-Attention
-A self-attention layer connects all positions with a constant number of sequentially executed operations, whereas a recurrent layer requires O(n) sequential operations. self-attention layers are faster than recurrent layers when the sequence length n is smaller than the representation dimensionality d, which is most often the case with sentence representations... To improve computational performance for tasks involving very long sequences, self-attention could be restricted to considering only a neighborhood of size r in the input sequence.
+Section II-C: Data Extraction
+We separately select 50 consecutive commits that pass the build and 50 non-consecutive commits that fail for each studied project by walking the commit history in reverse chronological order. The number of studied changesets is an internal threat to validity. We manually label each of the selected commits according to CI outcomes (e.g., pass or fail). We conduct this manual labelling because of the inconsistency in CI checks for different commits. We choose to exclude any of these inconsistent commits from our trustworthiness assessment.
 
-Section 6: Results
-Our model achieves 28.4 BLEU on the WMT 2014 English-to-German translation task, improving over the existing best results, including ensembles, by over 2 BLEU. On WMT 2014 English-to-French, our model establishes a new single-model state-of-the-art BLEU score of 41.8 after training for 3.5 days on eight GPUs. We also evaluated the Transformer on English constituency parsing and achieved 92.7 F1 with semi-supervised training.`,
+Section II-D: Data Analysis
+For the PA-product, the dependency graph's construction is completed during the execution of the cold build, i.e., the initial, complete build in which no steps are skipped. During a warm build, the product uses the graph generated during the cold build to locate changed lines of code and their dependencies. For the ML-product, the complete training set we applied comes from the 50 passing-build commits we selected in DE1, since the training of ML-model requires complete build data. We judge the trustworthiness of accelerated builds by comparing the test outputs of the two acceleration products against the original build.
+
+Section III: Study Results (Observation 1 — PA vs. ML Alignment)
+To compare the two products, we use Equation (1), trustworthiness = EF_A / EF_U, where EF_A represents the sum of predicted and observed errors and failures for accelerated builds and EF_U represents the sum of errors and failures for non-accelerated builds. Since the studied acceleration products results in fewer tests run by the build, the resulting acceleration cannot identify more errors and failures than the non-accelerated build. Observation 1: The PA-product more often aligns with non-accelerated build results. As shown in Table I, a PA accelerated build can fully align with non-accelerated build results for up to 76% of builds. We also observe that this alignment fluctuates between 40% and 76% for the PA-product. We believe that this fluctuation is caused by greedy test skipping. The PA-product outperforms the ML-product in terms of overall trustworthiness for all of our studied projects.
+
+Section III: Study Results (Observations 2 & 3 — Project Dependence & ML Parameters)
+Observation 2: The trustworthiness of both acceleration products is project dependent. According to the result of the Scott-Knott Effect Size Difference test, the trustworthiness of ten projects can be summarized in six different ranks, which confirms the trustworthiness is project dependent from a statistical perspective. Observation 3: The ML-product does not present any optimal parameter setting for trustworthiness. When accelerating the build of Requests project, the parameter setting with the highest trustworthiness (i.e., 81% confidence) is only the best setting 25% of the time. The parameter setting with the highest incidence of trustworthiness is the 67% target setting in the scikit-learn project, and even in that case, the setting was only the best 50% of the time. Overall, the highest trustworthiness occurs in the range of 14 to 18 commits out of 50. This indicates that there are no ideal target and confidence settings in ML-accelerated builds.
+
+Section IV: Conclusion
+To evaluate the practical implications of CI acceleration technology, we conduct an empirical study of 100,000 builds that span 10 projects to compare the trustworthiness of two kinds of commercial-grade CI acceleration techniques. Our study suggests that the PA approach exhibits higher practical value compared to ML for CI acceleration. Developers often prioritize a correct build over a fast one. CI acceleration solutions should align with user preferences to ensure broader acceptance and satisfaction within development teams.`,
   sections: [
     {
+      id: 'sec-abstract',
+      label: 'Abstract',
+      title: 'Abstract',
+      excerpt:
+        'The practice of Continuous Integration (CI) allows developers to quickly integrate and verify projects modifications. Thus, CI acceleration products are a boon to developers seeking rapid feedback. However, if outcomes vary between accelerated and non-accelerated settings, the trustworthiness of the acceleration is called into question. We study two CI acceleration products, one based on program analysis (PA) and the other on machine learning (ML), re-executing 50 failing builds from ten open-source projects. PA-accelerated builds more often (43.83 percentage point difference across ten projects) align with non-accelerated build results.',
+    },
+    {
       id: 'sec-1',
-      label: 'Sec. 1',
-      title: 'Introduction & Motivation',
+      label: 'Sec. I',
+      title: 'Introduction',
       excerpt:
-        'Recurrent models typically factor computation along the symbol positions of the input and output sequences. Aligning the positions to steps in computation time, they generate a sequence of hidden states h_t as a function of the previous hidden state h_{t-1} and the input for position t. This inherently sequential nature precludes parallelization within training examples, which becomes critical at longer sequence lengths, as memory constraints limit batching across examples. In this work we propose the Transformer, a model architecture eschewing recurrence and instead relying entirely on an attention mechanism to draw global dependencies between input and output.',
+        'CI acceleration achieves speed-up by omitting steps during the CI process. Program Analysis (PA, YourBase) builds dependency graphs before execution to skip irrelevant tests, while Machine Learning (ML, Launchable) uses historical commit/test data to recommend test subsets. Mislabeling a failing commit as passing lets bugs slip through CI. Replaying 50 failing commits across 10 active open-source projects produces 100,000 builds (average acceleration: 80.98% for PA and 75.96% for ML) to answer: How does the trustworthiness of CI acceleration products compare?',
     },
     {
-      id: 'sec-3-2-1',
-      label: 'Sec. 3.2.1',
-      title: 'Scaled Dot-Product Attention',
+      id: 'sec-2-a',
+      label: 'Sec. II-A',
+      title: 'Study Design: Data Filtering',
       excerpt:
-        'We call our particular attention "Scaled Dot-Product Attention". The input consists of queries and keys of dimension d_k, and values of dimension d_v. We compute the dot products of the query with all keys, divide each by sqrt(d_k), and apply a softmax function to obtain the weights on the values. While additive attention and dot-product attention are similar in theoretical complexity, dot-product attention is much faster and more space-efficient in practice, since it can be implemented using highly optimized matrix multiplication code. Footnote 4: We suspect that for large values of d_k, the dot products grow large in magnitude, pushing the softmax function into regions where it has extremely small gradients. To counteract this effect, we scale the dot products by 1/sqrt(d_k).',
+        'From Google BigQuery (2.9M GitHub repos), we apply two filters: DF1 selects predominantly Python projects (the only language supported by both PA and ML products), leaving 549,098 projects. DF2 selects projects using pytest (chosen for its more stable performance profile), leaving 29,849 projects. Relying on a single language and test framework is noted as an external threat to validity.',
     },
     {
-      id: 'sec-3-5',
-      label: 'Sec. 3.5',
-      title: 'Positional Encoding',
+      id: 'sec-2-b',
+      label: 'Sec. II-B',
+      title: 'Study Design: Project Ranking',
       excerpt:
-        'Since our model contains no recurrence and no convolution, in order for the model to make use of the order of the sequence, we must inject some information about the relative or absolute position of the tokens in the sequence. To this end, we add "positional encodings" to the input embeddings at the bottoms of the encoder and decoder stacks. We use sine and cosine functions of different frequencies. We also experimented with using learned positional embeddings instead, and found that the two versions produced nearly identical results (see Table 3, row E).',
+        'Because running experiments on thousands of projects is untenable, we compute relevance measures (PR1: # commits, # files, # test cases), sum ranks (PR2), and select 10 diversified projects across distinct domains (DF3) while excluding extreme outliers (<10 tests with >20,000 files): requests, airflow, ansible, asciinema, numpy, bokeh, dask, scikit-learn, cloud-custodian, and spaCy.',
+    },
+    {
+      id: 'sec-2-c',
+      label: 'Sec. II-C',
+      title: 'Study Design: Data Extraction',
+      excerpt:
+        'For each of the 10 projects, we extract 50 consecutive passing commits and 50 non-consecutive failing commits in reverse chronological order (DE1). Because GitHub CI checks can disagree with local builds (e.g., cloud-custodian f3719bf failed in CI but passed locally; spaCy 657af5f had flake8 plugin incompatibility), we manually verify and label commits (DE2) and exclude inconsistent ones.',
+    },
+    {
+      id: 'sec-2-d',
+      label: 'Sec. II-D',
+      title: 'Study Design: Data Analysis',
+      excerpt:
+        'PA constructs its dependency graph during an initial cold build and traverses it during warm builds to skip unaffected tests. ML trains on the 50 passing commits (test names, durations, changed files, authors) and recommends subsets across 198 parameter settings (1–99% target and 1–99% confidence). Outcomes are validated by comparing pytest error/failure summaries against the original non-accelerated build.',
+    },
+    {
+      id: 'sec-3-obs1',
+      label: 'Sec. III (Obs. 1)',
+      title: 'Results: PA vs. ML Alignment',
+      excerpt:
+        'Trustworthiness is defined in Equation (1) as EF_A / EF_U (accelerated true-positive errors & failures divided by non-accelerated errors & failures; bounded by 1). Observation 1: PA outperforms ML on all 10 projects, achieving full alignment on 40%–76% of failing builds (e.g., 76% cloud-custodian, 72% requests, 40% numpy), whereas ML full alignment ranges from 0.03% (airflow) to 36.02% (scikit-learn)—a 43.83 percentage point average gap.',
+    },
+    {
+      id: 'sec-3-obs23',
+      label: 'Sec. III (Obs. 2–3)',
+      title: 'Results: Project Dependence & ML Settings',
+      excerpt:
+        'Observation 2: Trustworthiness is statistically project-dependent (Scott-Knott ESD splits the 10 projects into 6 ranks). In projects with few original failures (NumPy <=2, asciinema <=3), skipping even a couple of tests drops trustworthiness to 0%. Observation 3: Across 198 ML settings (1–99% confidence/target), no single setting is optimal—the best setting in Requests (81% confidence) is top-ranked only 25% of the time, and scikit-learn’s best (67% target) only 50% of the time (14–18/50 commits across projects).',
     },
     {
       id: 'sec-4',
-      label: 'Sec. 4',
-      title: 'Why Self-Attention (Table 1)',
+      label: 'Sec. IV',
+      title: 'Conclusion & Takeaways',
       excerpt:
-        'In this section we compare various aspects of self-attention layers to the recurrent and convolutional layers commonly used for mapping one variable-length sequence to another. A self-attention layer connects all positions with a constant number of sequentially executed operations, whereas a recurrent layer requires O(n) sequential operations. In terms of computational complexity, self-attention layers are faster than recurrent layers when the sequence length n is smaller than the representation dimensionality d, which is most often the case with sentence representations used by state-of-the-art models in machine translations. To improve computational performance for tasks involving very long sequences, self-attention could be restricted to considering only a neighborhood of size r in the input sequence.',
-    },
-    {
-      id: 'sec-6',
-      label: 'Sec. 6',
-      title: 'Results (Translation & Parsing)',
-      excerpt:
-        'On the WMT 2014 English-to-German translation task, the big transformer model outperforms the previously reported best models (including ensembles) by more than 2.0 BLEU, establishing a new state-of-the-art BLEU score of 28.4. On the WMT 2014 English-to-French translation task, our big model achieves a BLEU score of 41.8, outperforming all of the previously published single models, at less than 1/4 the training cost of the previous state-of-the-art model. To evaluate if the Transformer can generalize to other tasks we performed experiments on English constituency parsing, achieving 92.7 F1 with semi-supervised training.',
+        'Across 100,000 builds in 10 projects, PA-based CI acceleration provides higher practical reliability than ML-based acceleration, though neither is perfect. Four takeaways for practitioners: (1) balance speed against trustworthiness, (2) PA currently offers higher practical value, (3) both approaches have room for improvement, and (4) developers generally prefer a correct build over a fast one (Adams 2009).',
     },
   ],
   isDemo: true,
@@ -83,182 +120,249 @@ export const DEMO_PASS1: Pass1Data = {
   background: [
     {
       id: 'bg-1',
-      concept: 'Recurrent networks and LSTMs',
-      definition: 'Sequence models that process tokens step-by-step using gated hidden states to mitigate vanishing gradients.',
-      source: 'Hochreiter & Schmidhuber (1997) — Long Short-Term Memory',
+      concept: 'Continuous Integration (CI) & Test Acceleration',
+      definition: 'Automated build-and-test pipelines sped up by caching environments, inferring dependencies, or skipping unaffected tests.',
+      source: 'Jin & Servant (ICSE 2021) — Strategies to Improve Continuous Integration',
       essential: true,
       status: 'known',
     },
     {
       id: 'bg-2',
-      concept: 'Encoder-decoder models and attention for translation',
-      definition: 'Architecture where a decoder dynamically soft-searches encoder states when generating each output token.',
-      source: 'Bahdanau, Cho & Bengio (ICLR 2015) — Neural Machine Translation by Jointly Learning to Align and Translate',
+      concept: 'Program Analysis (PA) Dependency Graphs vs. ML Predictive Test Selection',
+      definition: 'Rule-based static/dynamic call graphs (YourBase) vs. classifiers trained on historical commits & test failures (Launchable).',
+      source: 'Bell et al. (ESEC/FSE 2015); Da Roza et al. (SANER 2022)',
       essential: true,
       status: 'lookup',
     },
     {
       id: 'bg-3',
-      concept: 'BLEU, byte-pair encoding, label smoothing',
-      definition: 'Translation quality metric (higher is better), subword tokenization, and target-distribution regularization.',
-      source: 'Papineni et al. (2002) BLEU; Sennrich et al. (2016) BPE',
+      concept: 'Scott-Knott Effect Size Difference (ESD) Test',
+      definition: 'Hierarchical clustering statistical test that groups treatments into non-overlapping ranks accounting for effect size.',
+      source: 'Tantithamthavorn — github.com/klainfo/ScottKnottESD',
       essential: false,
       status: 'skip',
+    },
+    {
+      id: 'bg-4',
+      concept: 'pytest Framework & Flaky/Inconsistent CI Checks',
+      definition: 'Python testing framework chosen for stable performance profiles; manual labeling removes CI-vs-local discrepancies.',
+      source: 'Barbosa & Hora (SANER 2022); Zampetti et al. (EMSE 2020)',
+      essential: false,
+      status: 'known',
     },
   ],
   innerRing: [
     {
       id: 'in-1',
-      title: 'Long Short-Term Memory (LSTM)',
-      authors: 'Hochreiter & Schmidhuber',
-      year: 1997,
-      relation: 'Cited by Vaswani et al. as the dominant recurrent baseline that self-attention replaces.',
+      title: 'Accelerating Continuous Integration by Caching Environments and Inferring Dependencies',
+      authors: 'Gallaba, Ewart, Junqueira & McIntosh',
+      year: 2021,
+      relation: 'Prior study from the same lab showing CI acceleration outcomes are generally consistent; Zeng et al. challenge this specifically on failing builds.',
       ring: 'inner',
     },
   ],
   outerRingReferences: [
     {
       id: 'ref-1',
-      title: 'Neural Machine Translation by Jointly Learning to Align and Translate',
-      authors: 'Bahdanau, Cho & Bengio',
-      year: 2015,
-      relation: 'Introduced additive attention inside an RNN encoder-decoder; Transformer removes the RNN.',
+      title: 'What Helped, and What Did Not? An Evaluation of Strategies to Improve CI',
+      authors: 'Jin & Servant',
+      year: 2021,
+      relation: 'Catalogues CI acceleration strategies (caching, skipping phases, test selection) that frame Sec. I.',
       ring: 'reference',
     },
     {
       id: 'ref-2',
-      title: 'Sequence to Sequence Learning with Neural Networks',
-      authors: 'Sutskever, Vinyals & Le',
-      year: 2014,
-      relation: 'Foundational LSTM encoder-decoder baseline for machine translation.',
+      title: 'Efficient Dependency Detection for Safe Java Test Acceleration',
+      authors: 'Bell, Kaiser, Melski & Dattatreya',
+      year: 2015,
+      relation: 'Foundational program-analysis dependency graph method for safe test skipping.',
       ring: 'reference',
     },
     {
       id: 'ref-3',
-      title: 'Convolutional Sequence to Sequence Learning (ConvS2S)',
-      authors: 'Gehring et al.',
-      year: 2017,
-      relation: 'Dropped recurrence for CNN parallelism; Transformer cuts path length from O(n) to O(1).',
+      title: 'ML Regression Techniques for Test Case Prioritization in CI',
+      authors: 'Da Roza et al.',
+      year: 2022,
+      relation: 'Representative ML-based test minimization approach contrasted with PA.',
       ring: 'reference',
     },
     {
       id: 'ref-4',
-      title: 'Deep Residual Learning for Image Recognition (ResNet)',
-      authors: 'He et al.',
-      year: 2016,
-      relation: 'Residual skip connections adopted around every Transformer sub-layer.',
+      title: 'Co-Evolution of Source Code and the Build System',
+      authors: 'Bram Adams',
+      year: 2009,
+      relation: 'Cited in Sec. IV showing developers prioritize a correct build over a fast one.',
       ring: 'reference',
     },
   ],
   outerRingCitedBy: [
     {
       id: 'cit-1',
-      title: 'BERT: Pre-training of Deep Bidirectional Transformers',
-      authors: 'Devlin et al.',
-      year: 2019,
-      relation: 'Uses the Transformer encoder stack for masked language modeling across NLP.',
+      title: 'Hybrid Program-Analysis + ML Predictive Test Selection in Industrial CI',
+      authors: 'Software Engineering / CI Reliability literature',
+      year: 2025,
+      relation: 'Builds on Zeng et al.’s finding that pure ML settings are unstable across commits.',
       ring: 'citing',
     },
     {
       id: 'cit-2',
-      title: 'Improving Language Understanding by Generative Pre-Training (GPT)',
-      authors: 'Radford et al.',
-      year: 2018,
-      relation: 'Uses the masked Transformer decoder stack for autoregressive pre-training.',
-      ring: 'citing',
-    },
-    {
-      id: 'cit-3',
-      title: 'An Image is Worth 16x16 Words (Vision Transformer / ViT)',
-      authors: 'Dosovitskiy et al.',
-      year: 2021,
-      relation: 'Applies Transformer directly to image patches, answering Sec. 7 future work.',
-      ring: 'citing',
-    },
-    {
-      id: 'cit-4',
-      title: 'Longformer: The Long-Document Transformer',
-      authors: 'Beltagy, Peters & Cohan',
-      year: 2020,
-      relation: 'Addresses quadratic O(n²) attention cost with local + global sparse attention.',
+      title: 'Trustworthiness Benchmarks for AI-Accelerated DevOps Pipelines',
+      authors: 'Empirical Software Engineering community',
+      year: 2025,
+      relation: 'Adopts Equation (1) (EF_A / EF_U) to measure false-pass risk on failing commits.',
       ring: 'citing',
     },
   ],
-  keyAuthors: ['Ashish Vaswani', 'Noam Shazeer', 'Jakob Uszkoreit', 'Dzmitry Bahdanau'],
-  topVenues: ['NeurIPS', 'ICLR', 'ICML', 'ACL', 'NAACL'],
+  keyAuthors: ['Shane McIntosh', 'Zhili Zeng', 'Hideaki Hata', 'Kelechi Gallaba', 'Bram Adams'],
+  topVenues: ['IEEE Software', 'ICSE', 'IEEE TSE', 'SANER', 'EMSE'],
   highlights: [
+    // --- RESEARCH QUESTIONS (4 verbatim) ---
     {
-      id: 'hl-1',
+      id: 'hl-rq-1',
       category: 'research_question',
-      quote:
-        'This inherently sequential nature precludes parallelization within training examples, which becomes critical at longer sequence lengths, as memory constraints limit batching across examples.',
-      section: 'Sec. 1',
+      quote: 'RQ: How does the trustworthiness of CI acceleration products compare?',
+      section: 'Sec. I',
     },
     {
-      id: 'hl-2',
-      category: 'claim',
-      quote:
-        'Experiments on two machine translation tasks show these models to be superior in quality while being more parallelizable and requiring significantly less time to train.',
+      id: 'hl-rq-2',
+      category: 'research_question',
+      quote: 'However, if outcomes vary between accelerated and non-accelerated settings, the trustworthiness of the acceleration is called into question.',
       section: 'Abstract',
     },
     {
-      id: 'hl-3',
-      category: 'evidence',
-      quote:
-        'Our model achieves 28.4 BLEU on the WMT 2014 English-to-German translation task, improving over the existing best results, including ensembles, by over 2 BLEU.',
-      section: 'Abstract; Sec. 6.1, Table 2',
+      id: 'hl-rq-3',
+      category: 'research_question',
+      quote: 'However, builds can have failing outcomes for multiple reasons, and these may not be consistent when using CI acceleration. This can allow some bugs to slip through CI when acceleration is in use.',
+      section: 'Sec. I',
     },
     {
-      id: 'hl-4',
+      id: 'hl-rq-4',
+      category: 'research_question',
+      quote: 'Even if a product performs well in the trade-off between time costs and benefits, if it mislabels change sets (e.g., a faulty build passes), then it may result in more work for developers.',
+      section: 'Sec. I',
+    },
+
+    // --- CLAIMS (4 verbatim) ---
+    {
+      id: 'hl-cl-1',
+      category: 'claim',
+      quote: 'We conclude that while there is still room for improvement for both CI acceleration products, the selected PA-product currently provides a more trustworthy signal of build outcomes than the ML-product.',
+      section: 'Abstract',
+    },
+    {
+      id: 'hl-cl-2',
+      category: 'claim',
+      quote: 'The PA-product outperforms the ML-product in terms of overall trustworthiness for all of our studied projects.',
+      section: 'Sec. III (Obs. 1)',
+    },
+    {
+      id: 'hl-cl-3',
+      category: 'claim',
+      quote: 'Observation 2: The trustworthiness of both acceleration products is project dependent.',
+      section: 'Sec. III (Obs. 2)',
+    },
+    {
+      id: 'hl-cl-4',
+      category: 'claim',
+      quote: 'Observation 3: The ML-product does not present any optimal parameter setting for trustworthiness.',
+      section: 'Sec. III (Obs. 3)',
+    },
+
+    // --- EVIDENCE (4 verbatim) ---
+    {
+      id: 'hl-ev-1',
+      category: 'evidence',
+      quote: 'We find that when applied to known failing builds, PA-accelerated builds more often (43.83 percentage point difference across ten projects) align with the non-accelerated build results.',
+      section: 'Abstract; Table I',
+    },
+    {
+      id: 'hl-ev-2',
+      category: 'evidence',
+      quote: 'The PA and ML based techniques provide an average acceleration of 80.98% and 75.96% in our studied projects, respectively. This results in a total of 100,000 builds.',
+      section: 'Sec. I',
+    },
+    {
+      id: 'hl-ev-3',
+      category: 'evidence',
+      quote: 'As shown in Table I, a PA accelerated build can fully align with non-accelerated build results for up to 76% of builds. We also observe that this alignment fluctuates between 40% and 76% for the PA-product.',
+      section: 'Sec. III (Obs. 1), Table I',
+    },
+    {
+      id: 'hl-ev-4',
+      category: 'evidence',
+      quote: 'According to the result of the Scott-Knott Effect Size Difference test, the trustworthiness of ten projects can be summarized in six different ranks, which confirms the trustworthiness is project dependent from a statistical perspective.',
+      section: 'Sec. III (Obs. 2)',
+    },
+
+    // --- ASSUMPTIONS (4 verbatim) ---
+    {
+      id: 'hl-as-1',
       category: 'assumption',
-      quote:
-        'self-attention layers are faster than recurrent layers when the sequence length n is smaller than the representation dimensionality d, which is most often the case with sentence representations...',
-      section: 'Sec. 4',
+      quote: 'We focus on Python because it is the only language that is supported by both of our selected acceleration products.',
+      section: 'Sec. II-A',
+    },
+    {
+      id: 'hl-as-2',
+      category: 'assumption',
+      quote: 'We select the pytest framework because previous research demonstrated that it has a more stable performance profile than other testing frameworks.',
+      section: 'Sec. II-A',
+    },
+    {
+      id: 'hl-as-3',
+      category: 'assumption',
+      quote: 'For the ML-product, the complete training set we applied comes from the 50 passing-build commits we selected in DE1, since the training of ML-model requires complete build data.',
+      section: 'Sec. II-D',
+    },
+    {
+      id: 'hl-as-4',
+      category: 'assumption',
+      quote: 'Since the studied acceleration products results in fewer tests run by the build, the resulting acceleration cannot identify more errors and failures than the non-accelerated build.',
+      section: 'Sec. III',
     },
   ],
   fiveCs: {
-    category: 'New network architecture, with an empirical evaluation.',
+    category: 'Empirical comparative study evaluating two commercial CI acceleration families (Program Analysis vs. Machine Learning).',
     context:
-      'Neural machine translation; replaces recurrence and convolution in encoder-decoder models (cf. Bahdanau 2015, Gehring 2017).',
+      'Continuous Integration test acceleration (builds on Jin & Servant 2021, Bell et al. 2015, and challenges Gallaba et al. 2021 specifically on failing builds).',
     correctness:
-      'Two translation benchmarks and one parsing task. The title claims more than is tested. Assumes short sequences n < d (Sec. 4).',
+      'Strong 100,000-build replay across 10 diverse Python/pytest projects with manual CI-check verification, but limited to 1 PA tool (YourBase), 1 ML tool (Launchable), Python/pytest only, and ML trained on only 50 passing commits.',
     contributions:
-      'The Transformer; multi-head scaled dot-product attention; state-of-the-art BLEU at a fraction of the training cost.',
+      'Quantifies the trustworthiness gap (+43.83pp for PA over ML on failing builds), proves project-dependence via Scott-Knott ESD (6 ranks), and shows ML has no universally optimal target/confidence setting.',
     clarity:
-      'Clear but dense. The whole model is in one figure; key details are spread over Sec. 3 and Sec. 5.',
+      'Very clear IEEE Software structure with a crisp Figure 1 pipeline, Table I project breakdown, and three concise observations.',
   },
   decision: 'continue',
   readingPlan: {
     questions: [
-      'Without recurrence, how does the model know word order?',
-      'What exactly does Table 1 compare, and why does path length matter?',
+      'Why does ML alignment collapse to 0.03%–0.84% on airflow, requests, ansible, and cloud-custodian?',
+      'Was training the ML product on only 50 passing commits (and 0 initial failing commits) fair to ML?',
     ],
-    lookups: ['Attention in encoder-decoder models (Bahdanau et al., 2015)'],
+    lookups: ['Program Analysis dependency graphs vs. ML predictive test selection (Bell 2015; Da Roza 2022)'],
   },
 };
 
 export const DEMO_PASS2_CONNECTIONS: Pass2Data['connections'] = [
   {
     id: 'conn-1',
-    paperTitle: 'Bahdanau et al. (2015) — Attention for Translation',
-    relation: 'extends',
+    paperTitle: 'Gallaba et al. (2021) — Accelerating CI by Caching & Inferring Dependencies',
+    relation: 'contradicts',
     otherPaperQuote:
-      '"to automatically (soft-)search for parts of a source sentence that are relevant to predicting a target word" (Abstract)',
+      'Prior work reported that "the CI outcomes of CI acceleration are consistent" across general builds (cited in Sec. I).',
     currentPaperQuote:
-      '"relies entirely on an attention mechanism to draw global dependencies between input and output" (Sec. 1)',
+      '"builds can have failing outcomes for multiple reasons, and these may not be consistent when using CI acceleration" — PA fluctuates 40%–76% and ML drops as low as 0.03% (Sec. I, Table I).',
     explanation:
-      'Bahdanau et al. add attention to a recurrent network; Vaswani et al. remove the recurrent network and keep only attention.',
+      'When isolating failing commits specifically, CI acceleration frequently misses failures that non-accelerated builds catch.',
   },
   {
     id: 'conn-2',
-    paperTitle: 'Gehring et al. (2017) — Convolutional seq2seq (ConvS2S)',
-    relation: 'agrees_and_extends',
+    paperTitle: 'Adams (2009) — Co-Evolution of Source Code and the Build System',
+    relation: 'agrees',
     otherPaperQuote:
-      '"an architecture based entirely on convolutional neural networks" (Abstract)',
+      'Developers in the Linux kernel context "prefer a correct build to a fast one" (cited in Sec. IV).',
     currentPaperQuote:
-      'operations needed to relate two positions grow "linearly for ConvS2S", whereas "in the Transformer this is reduced to a constant number of operations" (Sec. 2)',
+      '"CI acceleration does speed up build but may come at the cost of trustworthiness... Developers often prioritize a correct build over a fast one" (Sec. IV).',
     explanation:
-      'Both drop recurrence so training runs in parallel, but Transformer reduces maximum path length between distant positions from O(n) to O(1).',
+      'Supports Zeng et al.’s practitioner takeaway that speed gains (76%–81%) are not enough if false passes erode developer trust.',
   },
 ];
 
@@ -266,119 +370,165 @@ export const DEMO_PASS2_SECTION_QA: Record<
   string,
   { question: string; expectedKeywords: string[]; feedbackRight: string; feedbackPartial: string; quote: string; location: string }
 > = {
+  'sec-abstract': {
+    question: 'What is the main finding of this paper when comparing PA and ML CI acceleration on failing builds?',
+    expectedKeywords: ['pa', '43.83', 'align', 'trustworthy', 'ml'],
+    feedbackRight:
+      'Spot on — PA-accelerated builds align with non-accelerated failing builds 43.83 percentage points more often than ML-accelerated builds across the 10 projects.',
+    feedbackPartial:
+      'Partly right. The key result is that PA aligns 43.83 percentage points more often than ML on known failing builds, though both still have room to improve.',
+    quote:
+      'We find that when applied to known failing builds, PA-accelerated builds more often (43.83 percentage point difference across ten projects) align with the non-accelerated build results.',
+    location: 'Abstract, quoted',
+  },
   'sec-1': {
-    question: 'What core bottleneck in recurrent sequence models does Sec. 1 identify, and why does it hurt long sequences?',
-    expectedKeywords: ['sequential', 'parallel', 'memory', 'batch'],
+    question: 'What is the fundamental difference between how PA and ML acceleration products decide which tests to skip?',
+    expectedKeywords: ['dependency', 'graph', 'rule', 'historical', 'classifier'],
     feedbackRight:
-      'Spot on — you caught both sequential computation blocking within-example parallelization and memory limits restricting batching at longer lengths.',
+      'Exactly right — PA uses rule-based dependency graphs built before/during preceding builds, whereas ML trains classifiers on historical commit & test tendencies.',
     feedbackPartial:
-      'Partly right. You noted sequential processing, but missed the memory constraint: it limits batching across examples as sequence lengths grow.',
+      'Close! PA relies on rule-based dependency graphs to skip irrelevant tests, while ML relies on historical data to train classifiers that recommend test subsets.',
     quote:
-      'This inherently sequential nature precludes parallelization within training examples, which becomes critical at longer sequence lengths, as memory constraints limit batching across examples.',
-    location: 'Sec. 1, quoted',
+      'Program Analysis (PA) acceleration products rely on rule-based analysis conducted before the build process... CI acceleration products based on Machine Learning (ML) rely on historical tendencies to determine when steps can be safely skipped.',
+    location: 'Sec. I, quoted',
   },
-  'sec-3-2-1': {
-    question: 'Why are the dot products divided by √d_k in scaled dot-product attention?',
-    expectedKeywords: ['softmax', 'gradient', 'large', 'variance'],
+  'sec-2-a': {
+    question: 'Why did the authors restrict their dataset to Python and pytest, and what threat does this create?',
+    expectedKeywords: ['only', 'supported', 'stable', 'external', 'validity'],
     feedbackRight:
-      'Great catch! Large dot products push softmax into saturation regions with tiny gradients, which slows down training — and notice the authors state this as "we suspect" with a variance argument in footnote 4.',
+      'Nailed it! Python is the only language supported by both tools, pytest has a more stable performance profile, and this creates an external threat to validity.',
     feedbackPartial:
-      'Partly. The paper says that for large d_k the dot products grow large, which pushes the softmax into regions where it has extremely small gradients. You missed the reason the size matters: training slows down (and it rests on a footnote variance argument, not an ablation).',
+      'Notice both reasons and the threat: Python was chosen because both products support it, pytest for stability, and the authors flag this as an external threat to validity.',
     quote:
-      'We suspect that for large values of d_k, the dot products grow large in magnitude, pushing the softmax function into regions where it has extremely small gradients.',
-    location: 'Sec. 3.2.1 & Footnote 4, quoted',
+      'We focus on Python because it is the only language that is supported by both of our selected acceleration products... The lack of variegation with respect to community, programming language and test framework might be considered an external threat to the validity of this study.',
+    location: 'Sec. II-A, quoted',
   },
-  'sec-3-5': {
-    question: 'Without recurrence or convolution, how does the model know word order, and did learned encodings work differently?',
-    expectedKeywords: ['sinusoid', 'sine', 'cosine', 'position', 'learned', 'identical'],
+  'sec-2-b': {
+    question: 'How did the authors narrow 29,849 pytest repositories down to just 10 projects?',
+    expectedKeywords: ['commit', 'file', 'test', 'domain', 'rank'],
     feedbackRight:
-      'Exactly right — fixed sinusoidal positional encodings are added to the input embeddings, and Table 3 row E shows learned positional embeddings perform nearly identically.',
+      'Right — they ranked projects by commits, files, and test cases, selected top-ranked projects from distinct domains, and removed outliers with <10 tests and >20,000 files.',
     feedbackPartial:
-      'Close! Fixed sinusoidal positional encodings are added to the input embeddings, and the paper reports learned positional embeddings produced nearly identical results.',
+      'They ranked repos by activity/code/test scale (commits, files, test cases), diversified across 10 domains, and filtered extreme low-test outliers.',
     quote:
-      'We use sine and cosine functions of different frequencies. We also experimented with using learned positional embeddings instead, and found that the two versions produced nearly identical results.',
-    location: 'Sec. 3.5; Table 3, row E, quoted',
+      'We inspect the number of commits, files and test cases... To obtain a diverse set of projects from which reliable conclusions can be drawn, we exclude projects from previously sampled domains.',
+    location: 'Sec. II-B, quoted',
+  },
+  'sec-2-c': {
+    question: 'Why did the authors manually label commits instead of trusting GitHub CI check statuses directly?',
+    expectedKeywords: ['inconsisten', 'local', 'pass', 'fail', 'dependency'],
+    feedbackRight:
+      'Sharp catch! GitHub CI checks sometimes disagreed with local reproduction (e.g., cloud-custodian f3719bf failed in CI but passed locally), so inconsistent commits were excluded.',
+    feedbackPartial:
+      'GitHub CI checks were inconsistent with local builds (such as flake8 plugin version conflicts or CI-only failures), so they manually verified and excluded inconsistent commits.',
+    quote:
+      'We conduct this manual labelling because of the inconsistency in CI checks for different commits... We choose to exclude any of these inconsistent commits from our trustworthiness assessment.',
+    location: 'Sec. II-C, quoted',
+  },
+  'sec-2-d': {
+    question: 'What data was used to train the ML acceleration product before evaluating the 50 failing commits?',
+    expectedKeywords: ['50', 'passing', 'historical', 'untrained', 'previous'],
+    feedbackRight:
+      'Exactly — the ML model trained on 50 passing commits (plus prior failing commits starting from the 2nd failing commit; the 1st failing commit used an untrained classifier!).',
+    feedbackPartial:
+      'Look closely at Sec. II-D: the training set came from 50 passing-build commits (and the 1st failing commit was guided by an untrained ML classifier)—a critical detail for judging fairness!',
+    quote:
+      'In this paper, the complete training set we applied comes from the 50 passing-build commits we selected in DE1... The acceleration of the first failing-build commit is guided by the untrained machine learning classifier.',
+    location: 'Sec. II-D, quoted',
+  },
+  'sec-3-obs1': {
+    question: 'How is trustworthiness defined mathematically in Equation (1), and why can it never exceed 1?',
+    expectedKeywords: ['ef', 'ratio', 'fewer', 'skip', 'subset'],
+    feedbackRight:
+      'Spot on! Trustworthiness = EF_A / EF_U (accelerated errors & failures over non-accelerated ones). Because acceleration only skips tests, it cannot find more failures than running the full suite.',
+    feedbackPartial:
+      'Equation (1) defines trustworthiness = EF_A / EF_U. Since accelerated builds run fewer tests, they cannot uncover more errors/failures than the unaccelerated baseline, capping the ratio at 1.',
+    quote:
+      'Since the studied acceleration products results in fewer tests run by the build, the resulting acceleration cannot identify more errors and failures than the non-accelerated build. Thus, this fraction cannot exceed 1.',
+    location: 'Sec. III (Eq. 1), quoted',
+  },
+  'sec-3-obs23': {
+    question: 'Why did trustworthiness drop to 0% on some NumPy and asciinema commits, and what did Observation 3 find about ML parameter tuning?',
+    expectedKeywords: ['few', 'small', 'skip', 'optimal', 'parameter', '25', '50'],
+    feedbackRight:
+      'Great synthesis! NumPy (<=2 failures) and asciinema (<=3 failures) have so few original failures that skipping them drops trustworthiness straight to 0%, and across 198 ML settings no parameter stays optimal (best is only top 25%–50% of commits).',
+    feedbackPartial:
+      'Two key points: (1) projects with only 2–3 original failures drop to 0% if those tests are skipped; (2) across 198 ML confidence/target settings, no single setting is consistently optimal.',
+    quote:
+      'When the PA-product skipped test cases, the accelerated build failed to run any erroneous or failing test cases, leading to a trustworthiness value of 0%... This indicates that there are no ideal target and confidence settings in ML-accelerated builds.',
+    location: 'Sec. III (Obs. 2 & 3), quoted',
   },
   'sec-4': {
-    question: 'In Table 1, what is the computational trade-off of self-attention compared to a recurrent layer, and under what assumption does self-attention win?',
-    expectedKeywords: ['n', 'd', 'quadratic', 'constant', 'o(1)', 'path'],
+    question: 'What practical trade-off do the authors highlight for engineering teams adopting CI acceleration?',
+    expectedKeywords: ['speed', 'correct', 'trust', 'pa', 'trade'],
     feedbackRight:
-      'Nailed it! Self-attention gives O(1) sequential operations and O(1) path length, but costs O(n²·d) per layer vs O(n·d²) for RNNs — so it wins when sequence length n < representation dimension d.',
+      'Exactly right — CI acceleration delivers 76%–81% speedup, but developers prioritize a correct build over a fast one, making PA currently more practical than ML.',
     feedbackPartial:
-      'Partly right. Self-attention connects all positions in O(1) sequential steps, but its per-layer complexity is O(n²·d) vs O(n·d²) for recurrence — assuming n < d.',
+      'The authors stress balancing speed against correctness: developers prefer a trustworthy build over a fast one, and PA currently offers higher practical reliability than ML.',
     quote:
-      'A self-attention layer connects all positions with a constant number of sequentially executed operations, whereas a recurrent layer requires O(n) sequential operations. Self-attention layers are faster than recurrent layers when the sequence length n is smaller than the representation dimensionality d.',
-    location: 'Sec. 4, Table 1, quoted',
-  },
-  'sec-6': {
-    question: 'Does the experimental evidence in Sec. 6 support the broad claim in the title "Attention Is All You Need"?',
-    expectedKeywords: ['translation', 'parsing', 'two', 'limited', 'benchmark'],
-    feedbackRight:
-      'Sharp critical eye! The experiments only evaluate two WMT 2014 machine translation tasks and English constituency parsing — far narrower than every sequence task.',
-    feedbackPartial:
-      'Notice the scope gap: the paper only tests two machine translation benchmarks (WMT 2014 En-De and En-Fr) and English constituency parsing, not general sequence modeling.',
-    quote:
-      'Our model achieves 28.4 BLEU on the WMT 2014 English-to-German translation task... We also evaluated the Transformer on English constituency parsing.',
-    location: 'Sec. 6.1 & Sec. 6.3, quoted',
+      'CI acceleration does speed up build but may come at the cost of trustworthiness... Developers often prioritize a correct build over a fast one.',
+    location: 'Sec. IV, quoted',
   },
 };
 
 export const DEMO_PASS3: Pass3Data = {
   rebuildNotes:
-    'Start from goal: let every position attend to every other in one step via Q, K, V projections. Scale dot products by 1/sqrt(d_k). Add learned positional encodings to embeddings so token order is preserved. Stack multi-head attention + feed-forward sublayers with residual connections.',
+    'To benchmark CI accelerators: filter GitHub Python/pytest projects, pick 10 diverse repos, replay 50 failing commits under baseline, PA (dependency graph), and ML (predictive test selection). Measure trustworthiness as EF_A / EF_U across all ML confidence/target thresholds.',
   hintHistory: [
     {
       id: 'hint-1',
-      question: "I'm trying to show that the dot product of a query and a key grows with d_k. Give me a hint, not the answer.",
-      hint: 'Assume the components of the query and the key are independent, with mean 0 and variance 1. What is the variance of one product of components? Of a sum of d_k of them?',
+      question: "Why did ML's full-alignment percentage look so low (0.03% on airflow) compared to PA (50%)?",
+      hint: 'Check two things in Sec. II-D and Sec. III: (1) what commits were in the ML training set before the failing commits, and (2) how Table I defines "fully align" across all 198 parameter settings.',
     },
   ],
   rebuildDiff: {
     leftOut: [
-      'Self-attention in the decoder is masked, so a position cannot attend to future positions (Sec. 3.2.3).',
+      'Manual CI-outcome verification (DE2) to remove commits where GitHub CI disagreed with local pytest runs or plugin dependencies conflicted (Sec. II-C).',
+      'Statistical validation of project-dependence using the Scott-Knott Effect Size Difference test (Sec. III, Obs. 2).',
     ],
     added: [
-      'You assumed the positional encodings are learned. The paper uses fixed sinusoids, and reports that learned ones work about as well (Table 3, row E).',
+      'You did not specify whether the ML model was pre-trained on historical failing builds—in the paper, ML was trained only on 50 passing commits plus prior failing commits (Sec. II-D).',
     ],
     notChallenged: [
-      'That results on sentence-length inputs carry over to long sequences, where self-attention cost grows quadratically as O(n²) (Sec. 4).',
+      'Training an ML predictive test selector on 50 passing commits (with almost no failure history) may severely handicap ML compared to real production repositories with thousands of historical failures (Sec. II-D).',
+      'Generalizing from 1 PA tool (YourBase) and 1 ML tool (Launchable) on Python/pytest to all PA vs. ML CI accelerators (Sec. II-A).',
     ],
   },
   nuggets: [
     {
       id: 'nug-1',
-      title: 'Self-attention connects any two positions in one step',
+      title: 'PA aligns +43.83pp more often than ML on failing builds',
       quote:
-        'a self-attention layer connects all positions with a constant number of sequentially executed operations, whereas a recurrent layer requires O(n) sequential operations.',
-      sourceRef: '[[Vaswani 2017 - Attention Is All You Need]] Sec. 4, Table 1',
-      synthesis: 'The price is O(n²·d) work per layer, against O(n·d²) for a recurrent layer.',
+        'We find that when applied to known failing builds, PA-accelerated builds more often (43.83 percentage point difference across ten projects) align with the non-accelerated build results.',
+      sourceRef: '[[Zeng 2024 - CI Accelerator Trustworthiness]] Abstract, Table I',
+      synthesis: 'Both achieve strong speedup (80.98% PA, 75.96% ML), but PA is far more reliable at catching real failures.',
       status: 'kept',
     },
     {
       id: 'nug-2',
-      title: 'Scale dot products by 1/√d_k to keep softmax gradients alive',
+      title: 'Trustworthiness = EF_A / EF_U is brittle on low-failure commits',
       quote:
-        'for large values of d_k, the dot products grow large in magnitude, pushing the softmax function into regions where it has extremely small gradients.',
-      sourceRef: '[[Vaswani 2017 - Attention Is All You Need]] Sec. 3.2.1, Footnote 4',
-      synthesis: 'Justified as a suspicion via a variance argument, not proved or directly ablated.',
+        'When the PA-product skipped test cases, the accelerated build failed to run any erroneous or failing test cases, leading to a trustworthiness value of 0%.',
+      sourceRef: '[[Zeng 2024 - CI Accelerator Trustworthiness]] Sec. III (Obs. 2)',
+      synthesis: 'In repos with only 1–3 failing tests per commit (NumPy, asciinema), missing 2 tests looks like total 0% trustworthiness.',
       status: 'kept',
     },
     {
       id: 'nug-3',
-      title: 'Attention is order-blind; position must be added',
+      title: 'No single ML target or confidence threshold stays optimal',
       quote:
-        'Since our model contains no recurrence and no convolution, in order for the model to make use of the order of the sequence, we must inject some information about the relative or absolute position.',
-      sourceRef: '[[Vaswani 2017 - Attention Is All You Need]] Sec. 3.5',
-      synthesis: 'Sinusoidal and learned positional embeddings perform nearly identically (Table 3, row E).',
+        'the parameter setting with the highest trustworthiness (i.e., 81% confidence) is only the best setting 25% of the time.',
+      sourceRef: '[[Zeng 2024 - CI Accelerator Trustworthiness]] Sec. III (Obs. 3), Fig. 2',
+      synthesis: 'Static ML confidence/target thresholds fail to generalize across commits or across projects (max 14–18/50 commits).',
       status: 'kept',
     },
     {
       id: 'nug-4',
-      title: 'Decoder self-attention is masked so a position cannot see the future',
+      title: 'Developers prefer a correct build over a fast one',
       quote:
-        'We need to prevent leftward information flow in the decoder to preserve the auto-regressive property.',
-      sourceRef: '[[Vaswani 2017 - Attention Is All You Need]] Sec. 3.2.3',
-      synthesis: 'Caught during Pass 3 rebuild diff — essential for causal generation.',
+        'Adams [9] showed that developers prefer a correct build to a fast one, so CI acceleration that sacrifices correctness may not be appealing to stakeholders.',
+      sourceRef: '[[Zeng 2024 - CI Accelerator Trustworthiness]] Sec. IV',
+      synthesis: 'False passes cost more developer debugging time than the CI minutes saved.',
       status: 'proposed',
     },
   ],
@@ -386,146 +536,126 @@ export const DEMO_PASS3: Pass3Data = {
     {
       id: 'lnk-1',
       nuggetId: 'nug-1',
-      nuggetTitle: 'Self-attention connects any two positions in one step',
-      targetTitle: '[[Hochreiter 1997 - LSTM]]',
+      nuggetTitle: 'PA aligns +43.83pp more often than ML on failing builds',
+      targetTitle: '[[Gallaba 2021 - Accelerating CI]]',
       targetType: 'library',
-      relation: 'extends',
-      explanation: 'LSTM shortens effective path through time with gated memory; self-attention removes the sequential path altogether.',
-      quoteBothSides: 'LSTM uses constant error carousels across O(n) steps; Transformer uses "a constant number of sequentially executed operations" (Sec. 4).',
+      relation: 'contradicts',
+      explanation: 'Challenges earlier optimism about CI acceleration consistency by isolating failing commits.',
+      quoteBothSides: 'Gallaba 2021 reported consistent CI acceleration outcomes; Zeng 2024 finds PA fluctuates 40%–76% and ML drops to 0.03%–36.02% on failing builds.',
       status: 'accepted',
     },
     {
       id: 'lnk-2',
-      nuggetId: 'nug-1',
-      nuggetTitle: 'Self-attention connects any two positions in one step',
-      targetTitle: '[[My project: models of network traces]]',
-      targetType: 'project',
-      relation: 'fits',
-      explanation: "The project's recurrent encoder struggles with dependencies between distant packets (note: traces are much longer than sentences).",
-      quoteBothSides: 'Project note: packet correlations span 5k+ events; Vaswani Sec. 4 assumes n < d for sentence-length inputs.',
-      status: 'accepted',
-    },
-    {
-      id: 'lnk-3',
       nuggetId: 'nug-3',
-      nuggetTitle: 'Attention is order-blind; position must be added',
-      targetTitle: '[[Gehring 2017 - Convolutional seq2seq]]',
-      targetType: 'library',
-      relation: 'agrees',
-      explanation: 'Both non-recurrent models add position embeddings to the input.',
-      quoteBothSides: 'ConvS2S adds absolute position embeddings; Vaswani Sec. 3.5 injects positional encodings into input embeddings.',
-      status: 'pending',
+      nuggetTitle: 'No single ML target or confidence threshold stays optimal',
+      targetTitle: '[[My CI pipeline optimization notes]]',
+      targetType: 'project',
+      relation: 'changes',
+      explanation: 'Suggests using dependency-graph test selection as a safety floor before layering ML test prioritization on top.',
+      quoteBothSides: 'Zeng Sec. III Obs. 3 shows no ideal ML threshold across 198 settings; PA provides a deterministic dependency floor.',
+      status: 'accepted',
     },
   ],
   openProblems: [
     {
       id: 'op-1',
-      problem: 'Cost grows with the square of the sequence length — how far can self-attention scale?',
-      whyItMatters: 'Blocks long-document, audio, video, and network-trace tasks where n >> d.',
-      sourceNugget: 'Self-attention connects any two positions in one step (Sec. 4 unchallenged assumption)',
+      problem: 'Can a hybrid PA + ML accelerator keep PA’s safety while gaining adaptive ML speedups?',
+      whyItMatters: 'PA still misses 24%–60% of failing builds due to greedy skipping, while pure ML is too unstable.',
+      sourceNugget: 'PA aligns +43.83pp more often than ML on failing builds',
       kept: true,
     },
     {
       id: 'op-2',
-      problem: 'How much of the gain comes from short O(1) paths vs. faster parallel training?',
-      whyItMatters: 'Table 1 argues for short paths theoretically, but experiments only measure end BLEU.',
-      sourceNugget: 'Self-attention connects any two positions in one step + Pass 2 ConvS2S comparison',
+      problem: 'How does ML trustworthiness change when trained on realistic multi-year failure histories instead of 50 passing commits?',
+      whyItMatters: 'Sec. II-D’s small passing-only initial training set may understate ML’s ceiling in mature industrial repos.',
+      sourceNugget: 'No single ML target or confidence threshold stays optimal',
       kept: true,
     },
     {
       id: 'op-3',
-      problem: 'Does pure self-attention work beyond 1D text (images, audio, video)?',
-      whyItMatters: 'Positional structure in 2D/3D modalities differs fundamentally from 1D token sequences (Sec. 7).',
-      sourceNugget: 'Attention is order-blind; position must be added',
-      kept: true,
-    },
-    {
-      id: 'op-4',
-      problem: 'Does large dot-product variance actually slow training in practice, or is 1/√d_k helping for another reason?',
-      whyItMatters: 'The paper only "suspects" softmax saturation without an empirical ablation.',
-      sourceNugget: 'Scale dot products by 1/√d_k to keep softmax gradients alive',
+      problem: 'Do these findings generalize beyond Python/pytest to statically typed ecosystems (Java, Rust, Go)?',
+      whyItMatters: 'Static typing enables far more accurate PA dependency graphs than dynamic Python.',
+      sourceNugget: 'Sec. II-A external validity assumption',
       kept: true,
     },
   ],
-  handoutMarkdown: `# Reading-Group Handout: Vaswani et al. (2017) — Attention Is All You Need
-
-**Source:** [arXiv:1706.03762](https://arxiv.org/abs/1706.03762) · NeurIPS 2017  
-**Prepared via:** PaperPass (Keshav & Ganjali 2026 Three-Pass Method)
+  handoutMarkdown: `# Reading-Group Handout: Zeng et al. (IEEE Software 2024)
+**Title:** How Trustworthy is Your CI Accelerator?  
+**Source:** [ieeesw2024_zeng.pdf](https://rebels.cs.uwaterloo.ca/papers/ieeesw2024_zeng.pdf)  
 
 ## Main Thrust (Verified Summary)
-- Replaces recurrence and convolution entirely with multi-head scaled dot-product attention so every token sees every other token in $O(1)$ sequential steps [Sec. 3, Sec. 4].
-- Enables parallel training across sequence positions, achieving 28.4 BLEU (WMT14 En-De) and 41.8 BLEU (WMT14 En-Fr) at a fraction of prior compute [Sec. 5, Sec. 6.1].
-- Evaluated on two translation benchmarks and English constituency parsing—not all sequence tasks [Sec. 6.1, Sec. 6.3].
+- Re-executes 50 failing commits across 10 Python/pytest open-source projects (100,000 total builds) comparing Program Analysis (PA, YourBase) and Machine Learning (ML, Launchable) CI acceleration [Sec. I, Sec. II].
+- PA achieves 80.98% average speedup and aligns with non-accelerated failing builds 43.83 percentage points more often than ML (40%–76% full alignment vs. 0.03%–36.02% for ML) [Abstract, Table I].
+- Trustworthiness is statistically project-dependent (6 Scott-Knott ESD ranks), and ML exhibits no universally optimal target or confidence setting across 198 configurations [Sec. III, Fig. 2].
 
 ## Core Nuggets
-1. **Self-attention connects any two positions in one step** — $O(1)$ sequential ops at $O(n^2 d)$ per-layer cost [Sec. 4, Table 1].
-2. **Scale dot products by $1/\\sqrt{d_k}$** — prevents softmax gradient vanishing (stated as a variance suspicion) [Sec. 3.2.1, Footnote 4].
-3. **Attention is order-blind** — sinusoidal and learned positional encodings perform nearly identically [Sec. 3.5, Table 3 row E].
+1. **PA outperforms ML by +43.83pp on failing builds** [Abstract, Table I].
+2. **Low-failure commits amplify skipping risk** (trustworthiness = EF_A / EF_U drops to 0% in NumPy/asciinema) [Sec. III, Obs. 2].
+3. **No static ML threshold stays optimal** (best setting wins only 25%–50% of commits) [Sec. III, Obs. 3].
 
-## Reading-Group Discussion Questions (1 per Open Problem)
-1. **Scaling past $O(n^2)$:** When sequence length $n \\gg d$ (e.g., long documents or traces), what sparse or linear approximations preserve $O(1)$ global context? *(From Sec. 4)*
-2. **Paths vs. Compute:** How could we cleanly ablate whether BLEU gains stem from shorter dependency paths or simply from training more tokens per GPU-hour? *(From Table 1 & Sec. 6)*
-3. **Beyond Text:** How should positional encodings change when moving from 1D token streams to 2D images or irregular graphs? *(From Sec. 3.5, Sec. 7)*
-4. **Testing the Variance Suspicion:** What happens to gradient norms if we remove $1/\\sqrt{d_k}$ scaling while adjusting initialization or LayerNorm placement? *(From Sec. 3.2.1, Footnote 4)*`,
+## Discussion Questions
+1. **Fairness to ML:** How much of ML’s low score comes from training on only 50 passing commits (Sec. II-D) vs. inherent statistical instability?
+2. **Hybrid CI Acceleration:** Could we use PA dependency graphs for must-run tests and ML only for prioritizing the remaining suite?
+3. **Static vs. Dynamic Languages:** Would PA’s advantage widen even further in Java/TypeScript/Rust where call graphs are statically typed?`,
 };
 
 export const DEMO_TRIAGE: TriageResult = {
   ranked: [
     {
-      title: 'PaperTrail: A Claim-Evidence Interface for Grounding Provenance in LLM-Based Scholarly Q&A (CHI 2026)',
-      score: 97,
-      reason: 'Directly studies claim-to-evidence verification in AI paper reading—core to AI Complementarity.',
+      title: 'How Trustworthy is Your CI Accelerator? (IEEE Software 2024)',
+      score: 98,
+      reason: 'Directly benchmarks PA vs. ML CI acceleration trustworthiness across 100,000 builds.',
     },
     {
-      title: 'LLM-Based In-Situ Thought Exchanges for Critical Paper Reading (IUI 2026)',
-      score: 94,
-      reason: 'Evaluates section-level Socratic AI questioning with 46 junior researchers—validates Pass 2 dialogue.',
+      title: 'What Helped, and What Did Not? Evaluation of CI Improvement Strategies (ICSE 2021)',
+      score: 93,
+      reason: 'Maps the full landscape of CI caching, phase skipping, and test selection trade-offs.',
     },
     {
-      title: 'The Semantic Reader Project: Augmenting Scholarly Documents (CACM 2024)',
-      score: 89,
-      reason: 'Maps five AI reading opportunities (discovery, efficiency, comprehension, synthesis, accessibility).',
+      title: 'Accelerating CI by Caching Environments and Inferring Dependencies (IEEE TSE 2021)',
+      score: 90,
+      reason: 'Prior baseline from the same research group that Zeng et al. challenge on failing builds.',
     },
     {
-      title: 'The Impact of Generative AI on Critical Thinking (CHI 2025)',
+      title: 'Machine Learning Regression Techniques for Test Case Prioritization in CI (SANER 2022)',
       score: 86,
-      reason: 'Shows higher confidence in AI correlates with lower critical thinking, motivating mandatory checking.',
+      reason: 'Core ML predictive test selection baseline contrasted against Program Analysis.',
     },
   ],
   outliers: [
     {
-      title: 'FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-Precision',
-      reason: 'High-impact systems/hardware outlier outside HCI reading tools—guards against echo chamber.',
+      title: 'PaperTrail: Claim-Evidence Interface for Grounding Provenance in Scholarly Q&A (CHI 2026)',
+      reason: 'HCI verification outlier—offers a fresh lens on checking automated tool claims.',
     },
     {
-      title: 'Mechanistic Interpretability of Induction Heads in In-Context Learning',
-      reason: 'Well-cited interpretability work offering a fresh lens on how attention heads store context.',
+      title: 'Formalizing Build Systems a la Carte (ICFP)',
+      reason: 'Programming-languages theory outlier formalizing incremental build soundness.',
     },
     {
-      title: 'AlphaFold 3: Accurate Structure Prediction of Biomolecular Interactions',
-      reason: 'Cross-disciplinary diffusion/transformer breakthrough far from NLP/HCI reading workflows.',
+      title: 'FlashAttention-3: Fast and Accurate Attention with Asynchrony',
+      reason: 'ML systems/hardware outlier far from software testing—guards against echo chamber.',
     },
     {
       title: 'Formalizing Mathematics in Lean 4 with Neural Premise Selection',
-      reason: 'Verifiable machine-checked proofs—interesting contrast to Keshav’s note on uncheckable AI proofs.',
+      reason: 'Machine-checked proof verification—interesting parallel to sound test skipping.',
     },
     {
       title: 'E-Ink Color Gamut Optimization for Gallery 3 Electrophoretic Displays',
-      reason: 'Hardware/display outlier relevant to color-coded academic reading on reMarkable Paper Pro.',
+      reason: 'Hardware outlier relevant to color-coded academic reading on reMarkable Paper Pro.',
     },
   ],
 };
 
 export const INITIAL_LIBRARY: LibraryEntry[] = [
   {
-    id: 'hochreiter-1997-lstm',
-    title: 'Long Short-Term Memory',
-    authors: 'Sepp Hochreiter & Jürgen Schmidhuber',
-    year: 1997,
+    id: 'gallaba-2021-accelerating-ci',
+    title: 'Accelerating Continuous Integration by Caching Environments and Inferring Dependencies',
+    authors: 'Kelechi Gallaba, J. Ewart, Y. Junqueira, Shane McIntosh',
+    year: 2021,
     decision: 'continue',
     nuggetsCount: 3,
     savedAt: '2026-10-12',
-    fiveCsSummary: 'Foundational gated recurrent architecture solving vanishing gradients across sequential steps.',
+    fiveCsSummary: 'Evaluates CI caching and dependency inference; reports consistent CI outcomes across general builds.',
   },
   {
     id: 'keshav-2007-how-to-read',

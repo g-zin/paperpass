@@ -15,7 +15,7 @@ const PROVIDERS: Array<{ id: AIProvider; label: string; desc: string }> = [
   {
     id: 'demo',
     label: 'Demo Mode',
-    desc: 'Vaswani (2017) pre-loaded. No key needed.',
+    desc: 'Zeng et al. (2024) pre-loaded. No key needed.',
   },
   {
     id: 'gemini',

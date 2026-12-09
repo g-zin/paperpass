@@ -63,7 +63,7 @@ export function PaperPassWorkspace() {
   const [pass1, setPass1] = useState<Pass1Data>(DEMO_PASS1);
   const [pass2, setPass2] = useState<Pass2Data>({
     sectionsRead: [],
-    activeSectionId: 'sec-3-2-1',
+    activeSectionId: 'sec-1',
     qaHistory: [],
     connections: DEMO_PASS2_CONNECTIONS,
     userSummary: '',
@@ -115,7 +115,7 @@ export function PaperPassWorkspace() {
     setPass1(DEMO_PASS1);
     setPass2({
       sectionsRead: [],
-      activeSectionId: 'sec-3-2-1',
+      activeSectionId: 'sec-1',
       qaHistory: [],
       connections: DEMO_PASS2_CONNECTIONS,
       userSummary: '',
@@ -134,6 +134,7 @@ export function PaperPassWorkspace() {
         body: JSON.stringify({
           action: 'pass1',
           config: providerConfig,
+          paperTitle: payload.title,
           paperText: payload.rawText,
           libraryTitles: library.map((l) => `${l.title} (${l.year})`),
         }),
@@ -152,7 +153,7 @@ export function PaperPassWorkspace() {
         rawText: payload.rawText,
         sections: data.sections?.length ? data.sections : payload.sections,
         pdfBase64: payload.pdfBase64,
-        isDemo: providerConfig.provider === 'demo',
+        isDemo: false,
       };
 
       setPaper(nextPaper);
@@ -163,23 +164,19 @@ export function PaperPassWorkspace() {
         sectionsRead: [],
         activeSectionId: nextPaper.sections[0]?.id || null,
         qaHistory: [],
-        connections: providerConfig.provider === 'demo' ? DEMO_PASS2_CONNECTIONS : [],
+        connections: [],
         userSummary: '',
         checkedSummary: [],
       });
-      setPass3(
-        providerConfig.provider === 'demo'
-          ? DEMO_PASS3
-          : {
-              rebuildNotes: '',
-              hintHistory: [],
-              rebuildDiff: null,
-              nuggets: [],
-              links: [],
-              openProblems: [],
-              handoutMarkdown: `# Reading-Group Handout: ${nextPaper.title}\n\n*Complete Pass 2 and Pass 3 to populate your verified summary, nuggets, and open problems.*`,
-            }
-      );
+      setPass3({
+        rebuildNotes: '',
+        hintHistory: [],
+        rebuildDiff: null,
+        nuggets: [],
+        links: [],
+        openProblems: [],
+        handoutMarkdown: `# Reading-Group Handout: ${nextPaper.title}\n\n*Complete Pass 2 and Pass 3 to populate your verified summary, nuggets, and open problems.*`,
+      });
       setImportedAnnotations([]);
       setActivePass(1);
     } finally {

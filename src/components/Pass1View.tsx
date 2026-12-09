@@ -657,7 +657,7 @@ export function Pass1View({
               <div className="mt-6 rounded-xl border border-stone-200 bg-[#FFFEFC] p-6 shadow-inner sm:p-8">
                 <div className="mx-auto max-w-3xl space-y-4 font-serif text-[15.5px] leading-8 text-stone-800">
                   {paragraphs.map((para, idx) => {
-                    const isHeading = /^(Abstract|Section\s+\d)/i.test(para);
+                    const isHeading = /^(Abstract|Section\s+(?:\d+|[IVX]+(?:-[A-Z])?))/i.test(para);
                     if (isHeading) {
                       const [firstLine, ...rest] = para.split('\n');
                       return (

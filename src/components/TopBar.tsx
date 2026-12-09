@@ -10,6 +10,9 @@ import {
   Library,
   Contrast,
   Sparkles,
+  Compass,
+  MessageSquareText,
+  Hammer,
 } from 'lucide-react';
 import { ProviderConfig } from '@/lib/types';
 
@@ -26,6 +29,33 @@ interface TopBarProps {
   onOpenLibrary: () => void;
   libraryCount: number;
 }
+
+const PASS_TABS = [
+  {
+    pass: 1 as const,
+    label: 'Pass 1',
+    hint: 'Skim & Context',
+    icon: Compass,
+    activeClass: 'bg-blue-600 text-white shadow-sm',
+    iconClass: 'text-blue-600',
+  },
+  {
+    pass: 2 as const,
+    label: 'Pass 2',
+    hint: 'Read & Q&A',
+    icon: MessageSquareText,
+    activeClass: 'bg-emerald-600 text-white shadow-sm',
+    iconClass: 'text-emerald-600',
+  },
+  {
+    pass: 3 as const,
+    label: 'Pass 3',
+    hint: 'Rebuild & Notes',
+    icon: Hammer,
+    activeClass: 'bg-violet-600 text-white shadow-sm',
+    iconClass: 'text-violet-600',
+  },
+];
 
 export function TopBar({
   activePass,
@@ -46,11 +76,11 @@ export function TopBar({
       : providerConfig.model || providerConfig.provider;
 
   return (
-    <header className="no-print sticky top-0 z-30 border-b border-stone-200/80 bg-[#F6F5F1]/90 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+    <header className="no-print sticky top-0 z-30 border-b border-stone-200/80 bg-[#F6F5F1]/92 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         {/* Brand */}
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-900 text-stone-50">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-900 text-stone-50 shadow-xs">
             <BookOpen className="h-4 w-4" />
           </div>
           <span className="font-serif text-lg font-semibold tracking-tight text-stone-900">
@@ -58,32 +88,33 @@ export function TopBar({
           </span>
         </div>
 
-        {/* 3-Pass Segmented Control */}
+        {/* Modern Interactive 3-Pass Segmented Control with Icons */}
         <nav
           aria-label="Three-pass workflow"
-          className="flex items-center rounded-xl bg-stone-200/70 p-1"
+          className="flex items-center gap-1 rounded-2xl border border-stone-200/90 bg-white/90 p-1 shadow-xs"
         >
-          {(
-            [
-              { pass: 1 as const, label: 'Pass 1', hint: 'Skim' },
-              { pass: 2 as const, label: 'Pass 2', hint: 'Dialogue' },
-              { pass: 3 as const, label: 'Pass 3', hint: 'Rebuild' },
-            ] as const
-          ).map((item) => {
+          {PASS_TABS.map((item) => {
+            const Icon = item.icon;
             const isActive = activePass === item.pass;
             return (
               <button
                 key={item.pass}
                 type="button"
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => onSelectPass(item.pass)}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-medium transition-all sm:px-3.5 ${
+                className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all sm:px-4 ${
                   isActive
-                    ? 'bg-white text-stone-900 shadow-xs'
-                    : 'text-stone-600 hover:text-stone-900'
+                    ? item.activeClass
+                    : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
                 }`}
               >
+                <Icon className={`h-3.5 w-3.5 ${isActive ? 'text-white' : item.iconClass}`} />
                 <span>{item.label}</span>
-                <span className="hidden text-[11px] font-normal text-stone-400 md:inline">
+                <span
+                  className={`hidden text-[11px] font-normal lg:inline ${
+                    isActive ? 'text-white/85' : 'text-stone-400'
+                  }`}
+                >
                   {item.hint}
                 </span>
               </button>
@@ -96,11 +127,11 @@ export function TopBar({
           <button
             type="button"
             onClick={onOpenIngest}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-200/70"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-stone-800 hover:border-stone-300 hover:bg-stone-50"
             title="Load PDF or arXiv URL"
           >
-            <Upload className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Paper</span>
+            <Upload className="h-3.5 w-3.5 text-stone-600" />
+            <span className="hidden sm:inline">Load Paper</span>
           </button>
 
           <button
@@ -141,6 +172,7 @@ export function TopBar({
           <button
             type="button"
             onClick={onOpenLibrary}
+            aria-label={`Personal Library (${libraryCount})`}
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-stone-600 hover:bg-stone-200/70 hover:text-stone-900"
             title="Personal Library"
           >
@@ -159,7 +191,7 @@ export function TopBar({
             ) : (
               <KeyRound className="h-3.5 w-3.5 text-stone-600" />
             )}
-            <span className="hidden max-w-[120px] truncate sm:inline">{providerLabel}</span>
+            <span className="hidden max-w-[110px] truncate sm:inline">{providerLabel}</span>
           </button>
         </div>
       </div>

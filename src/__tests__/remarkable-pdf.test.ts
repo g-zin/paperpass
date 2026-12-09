@@ -17,7 +17,7 @@ describe('remarkable-pdf (4-Color E-Ink Export & Round-Trip Import)', () => {
     // Load with pdf-lib and verify page count and embedded annotations
     const loaded = await PDFDocument.load(bytes);
     expect(loaded.getPageCount()).toBeGreaterThanOrEqual(2);
-    expect(loaded.getTitle()).toContain('Attention Is All You Need');
+    expect(loaded.getTitle()).toContain('How Trustworthy is Your CI Accelerator');
 
     const { pageCount, annotations } = await importAnnotatedPdf(bytes);
     expect(pageCount).toBe(loaded.getPageCount());

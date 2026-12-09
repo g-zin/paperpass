@@ -72,34 +72,65 @@ async function fetchWithValidatedRedirects(initialUrl: string, maxRedirects = 3)
 function splitIntoSections(rawText: string) {
   const lines = rawText.split(/\r?\n/);
   const sections: Array<{ id: string; label: string; title: string; excerpt: string }> = [];
-  const headingRegex = /^(\d+(?:\.\d+)?)\s+([A-Z][A-Za-z0-9\s\-:]{2,60})$/;
+  const headingRegex =
+    /^(?:((?:[IVX]{1,4}\.|[A-Z]\.|\d+(?:\.\d+){0,2}))\s+([A-Za-z][A-Za-z0-9\s\-:,()]{2,72})|(Abstract|Introduction|Background|Related Work|Study Design|Methodology|Method|Approach|Evaluation|Results|Study Results|Discussion|Threats to Validity|Limitations|Conclusion|Conclusions))$/i;
 
-  for (let i = 0; i < lines.length && sections.length < 10; i++) {
+  const headingIndices: Array<{ lineIdx: number; label: string; title: string }> = [];
+
+  for (let i = 0; i < lines.length && headingIndices.length < 20; i++) {
     const line = lines[i].trim();
+    if (!line || line.length > 90) continue;
     const match = line.match(headingRegex);
     if (match) {
-      const excerpt = lines
-        .slice(i + 1, i + 5)
-        .map((l) => l.trim())
-        .filter(Boolean)
-        .join(' ')
-        .slice(0, 220);
-      sections.push({
-        id: `sec-${match[1].replace(/\./g, '-')}`,
-        label: `Sec. ${match[1]}`,
-        title: match[2].trim(),
-        excerpt: excerpt || 'Read this section in the paper before unlocking the question.',
-      });
+      if (match[3]) {
+        const title = match[3].trim();
+        headingIndices.push({ lineIdx: i, label: title, title });
+      } else if (match[1] && match[2]) {
+        const rawNum = match[1].replace(/\.$/, '');
+        const title = match[2].trim();
+        headingIndices.push({ lineIdx: i, label: `Sec. ${rawNum}`, title });
+      }
     }
   }
 
+  for (let h = 0; h < headingIndices.length; h++) {
+    const start = headingIndices[h].lineIdx + 1;
+    const end = h + 1 < headingIndices.length ? headingIndices[h + 1].lineIdx : Math.min(lines.length, start + 60);
+    const body = lines
+      .slice(start, end)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .join(' ')
+      .slice(0, 1600);
+
+    sections.push({
+      id: `sec-${h + 1}-${headingIndices[h].label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      label: headingIndices[h].label,
+      title: headingIndices[h].title,
+      excerpt: body || 'Read this section in the paper before unlocking the question.',
+    });
+  }
+
   if (sections.length === 0) {
-    return [
-      { id: 'sec-1', label: 'Sec. 1', title: 'Introduction', excerpt: rawText.slice(0, 600) },
-      { id: 'sec-2', label: 'Sec. 2', title: 'Method / Architecture', excerpt: rawText.slice(600, 1200) },
-      { id: 'sec-3', label: 'Sec. 3', title: 'Experiments & Evaluation', excerpt: rawText.slice(1200, 1800) },
-      { id: 'sec-4', label: 'Sec. 4', title: 'Discussion & Conclusion', excerpt: rawText.slice(1800, 2400) },
+    const chunkSize = Math.max(800, Math.ceil(rawText.length / 6));
+    const labels = [
+      ['Sec. 1', 'Abstract & Introduction'],
+      ['Sec. 2', 'Background & Setup'],
+      ['Sec. 3', 'Method & Design'],
+      ['Sec. 4', 'Results & Analysis'],
+      ['Sec. 5', 'Discussion & Threats'],
+      ['Sec. 6', 'Conclusion'],
     ];
+    for (let i = 0; i < labels.length; i++) {
+      const slice = rawText.slice(i * chunkSize, (i + 1) * chunkSize).trim();
+      if (!slice) break;
+      sections.push({
+        id: `sec-${i + 1}`,
+        label: labels[i][0],
+        title: labels[i][1],
+        excerpt: slice.slice(0, 1600),
+      });
+    }
   }
 
   return sections;

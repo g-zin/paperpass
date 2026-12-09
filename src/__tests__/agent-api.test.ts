@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import { POST } from '@/app/api/agent/route';
+import { POST as INGEST_POST } from '@/app/api/ingest/route';
 
 const DEMO_CONFIG = { provider: 'demo' as const, apiKey: '', model: '' };
 
@@ -20,7 +21,7 @@ describe('/api/agent POST handler (Demo Mode & Guardrails)', () => {
     expect(data.error).toMatch(/Missing action or provider config/i);
   });
 
-  it('executes Pass 1 in Demo Mode returning Vaswani 2017 Five Cs and 4-color highlights', async () => {
+  it('executes Pass 1 in Demo Mode returning Zeng et al. (2024) with all 9 sections and 16 verbatim 4-color highlights', async () => {
     const res = await POST(
       makeAgentRequest({
         action: 'pass1',
@@ -29,10 +30,49 @@ describe('/api/agent POST handler (Demo Mode & Guardrails)', () => {
     );
     expect(res.status).toBe(200);
     const data = await res.json();
-    expect(data.title).toBe('Attention Is All You Need');
-    expect(data.year).toBe(2017);
-    expect(data.pass1.fiveCs.category).toContain('network architecture');
-    expect(data.pass1.highlights).toHaveLength(4);
+    expect(data.title).toBe(
+      'How Trustworthy is Your CI Accelerator? A Comparison of the Trustworthiness of CI Acceleration Products'
+    );
+    expect(data.year).toBe(2024);
+    expect(data.sections).toHaveLength(9);
+    expect(data.pass1.fiveCs.category).toContain('CI acceleration');
+    expect(data.pass1.highlights).toHaveLength(16);
+
+    const byCategory = (cat: string) =>
+      data.pass1.highlights.filter((h: { category: string }) => h.category === cat);
+    expect(byCategory('research_question')).toHaveLength(4);
+    expect(byCategory('claim')).toHaveLength(4);
+    expect(byCategory('evidence')).toHaveLength(4);
+    expect(byCategory('assumption')).toHaveLength(4);
+  });
+
+  it('analyzes custom paperText locally in Demo Mode instead of overwriting with the Demo Paper', async () => {
+    const customText = `
+Abstract
+We investigate how quantum error correction codes behave under correlated noise bottlenecks.
+We propose a lightweight decoder architecture that outperforms baseline matching decoders.
+Our benchmark experiments show a 34.5% reduction in logical error rate across 10,000 trials.
+We assume noise is locally bounded and focus on surface codes as a limitation of this study.
+`;
+    const res = await POST(
+      makeAgentRequest({
+        action: 'pass1',
+        config: DEMO_CONFIG,
+        paperTitle: 'Correlated Noise in Surface Codes',
+        paperText: customText,
+      })
+    );
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.title).toBe('Correlated Noise in Surface Codes');
+    expect(data.title).not.toContain('CI Accelerator');
+    expect(data.pass1.highlights.length).toBeGreaterThanOrEqual(4);
+    expect(
+      data.pass1.highlights.some((h: { quote: string }) => h.quote.includes('34.5% reduction'))
+    ).toBe(true);
+    expect(
+      data.pass1.highlights.every((h: { quote: string }) => !h.quote.includes('43.83'))
+    ).toBe(true);
   });
 
   it('enforces Pass 2 strict non-spoiling guardrail (400 when unconfirmed, 200 when confirmed)', async () => {
@@ -41,8 +81,8 @@ describe('/api/agent POST handler (Demo Mode & Guardrails)', () => {
       makeAgentRequest({
         action: 'pass2_question',
         config: DEMO_CONFIG,
-        sectionId: 'sec-3-2-1',
-        sectionLabel: '§3.2.1',
+        sectionId: 'sec-1',
+        sectionLabel: 'Sec. I',
         sectionReadConfirmed: false,
       })
     );
@@ -55,64 +95,52 @@ describe('/api/agent POST handler (Demo Mode & Guardrails)', () => {
       makeAgentRequest({
         action: 'pass2_question',
         config: DEMO_CONFIG,
-        sectionId: 'sec-3-2-1',
-        sectionLabel: '§3.2.1',
+        sectionId: 'sec-1',
+        sectionLabel: 'Sec. I',
         sectionReadConfirmed: true,
         ladderStep: 0,
       })
     );
     expect(allowedRes.status).toBe(200);
     const allowedData = await allowedRes.json();
-    expect(allowedData.question).toContain('√d_k');
+    expect(allowedData.question).toContain('PA and ML');
     expect(allowedData.ladderStep).toBe(0);
   });
 
-  it('evaluates Pass 2 answers with verbatim quotes and handles reader questions', async () => {
-    // Strong answer hitting >= 2 keywords (softmax, gradient, large)
+  it('evaluates Pass 2 answers with verbatim quotes for Zeng et al. (2024)', async () => {
+    // Strong answer hitting >= 2 keywords (dependency, graph, rule, historical, classifier)
     const rightRes = await POST(
       makeAgentRequest({
         action: 'pass2_evaluate',
         config: DEMO_CONFIG,
-        sectionId: 'sec-3-2-1',
-        userAnswer: 'Large dot products push softmax into regions with tiny gradients.',
+        sectionId: 'sec-1',
+        userAnswer:
+          'PA uses rule-based dependency graphs while ML relies on historical data to train a classifier.',
       })
     );
     expect(rightRes.status).toBe(200);
     const rightData = await rightRes.json();
     expect(rightData.verdict).toBe('right');
-    expect(rightData.quote).toContain('softmax');
-    expect(rightData.location).toContain('Sec. 3.2.1');
+    expect(rightData.quote).toContain('Program Analysis (PA)');
+    expect(rightData.location).toContain('Sec. I');
 
     // Partial answer
     const partialRes = await POST(
       makeAgentRequest({
         action: 'pass2_evaluate',
         config: DEMO_CONFIG,
-        sectionId: 'sec-3-2-1',
-        userAnswer: 'To keep the numbers small?',
+        sectionId: 'sec-1',
+        userAnswer: 'They both skip tests to go faster.',
       })
     );
     expect(partialRes.status).toBe(200);
     const partialData = await partialRes.json();
     expect(partialData.verdict).toBe('partial');
-
-    // Reader asks about additive attention
-    const qRes = await POST(
-      makeAgentRequest({
-        action: 'pass2_evaluate',
-        config: DEMO_CONFIG,
-        sectionId: 'sec-3-2-1',
-        userAnswer: 'What is additive attention and why did they not use it?',
-      })
-    );
-    expect(qRes.status).toBe(200);
-    const qData = await qRes.json();
-    expect(qData.quote).toContain('matrix multiplication');
   });
 
-  it('flags overstated "every sequence task" claim with (!) AI: in Pass 2 summary fact-checker', async () => {
+  it('flags overstated claims with (!) AI: in Pass 2 summary fact-checker', async () => {
     const summary =
-      'Replace recurrence with attention, so every position sees every other in one step. Training then runs in parallel, so it is faster and cheaper. It beats recurrent models on every sequence task.';
+      'PA-accelerated builds align 43.83 percentage points more often than ML on failing builds. Both techniques speed up CI pipelines. PA is 100% consistent across every language.';
     const res = await POST(
       makeAgentRequest({
         action: 'pass2_check_summary',
@@ -126,7 +154,7 @@ describe('/api/agent POST handler (Demo Mode & Guardrails)', () => {
     expect(data.checked[0].flag).toBeUndefined();
     expect(data.checked[1].flag).toBeUndefined();
     expect(data.checked[2].flag).toMatch(/^\(!\) AI:/);
-    expect(data.checked[2].flag).toContain('two machine translation tasks');
+    expect(data.checked[2].flag).toContain('Python/pytest');
   });
 
   it('provides Pass 3 hint-only coaching and rebuild diff', async () => {
@@ -134,25 +162,25 @@ describe('/api/agent POST handler (Demo Mode & Guardrails)', () => {
       makeAgentRequest({
         action: 'pass3_hint',
         config: DEMO_CONFIG,
-        question: 'How do I show the dot product grows with d_k?',
+        question: 'Why did ML alignment look so low on airflow?',
       })
     );
     expect(hintRes.status).toBe(200);
     const hintData = await hintRes.json();
-    expect(hintData.hint).toContain('variance');
+    expect(hintData.hint).toContain('Equation (1)');
 
-    // Reconstruction missing residual / norm triggers additional leftOut item
+    // Reconstruction missing manual / scott triggers additional leftOut item
     const diffRes = await POST(
       makeAgentRequest({
         action: 'pass3_rebuild_diff',
         config: DEMO_CONFIG,
-        reconstruction: 'Use multi-head self-attention and learned positional encodings.',
+        reconstruction: 'Filter Python pytest projects and replay 50 failing commits under PA and ML.',
       })
     );
     expect(diffRes.status).toBe(200);
     const diffData = await diffRes.json();
-    expect(diffData.leftOut.length).toBeGreaterThanOrEqual(2);
-    expect(diffData.leftOut.some((item: string) => item.includes('Residual'))).toBe(true);
+    expect(diffData.leftOut.length).toBeGreaterThanOrEqual(3);
+    expect(diffData.leftOut.some((item: string) => item.includes('Manual labeling'))).toBe(true);
     expect(diffData.added.length).toBeGreaterThanOrEqual(1);
     expect(diffData.notChallenged.length).toBeGreaterThanOrEqual(1);
   });
@@ -170,5 +198,48 @@ describe('/api/agent POST handler (Demo Mode & Guardrails)', () => {
     const data = await res.json();
     expect(data.ranked.length).toBeGreaterThanOrEqual(3);
     expect(data.outliers).toHaveLength(5);
+  });
+});
+
+describe('/api/ingest POST handler (IEEE & Academic Section Parsing)', () => {
+  it('splits pasted paper text using IEEE Roman numerals, lettered subsections, Arabic numerals, and named headings', async () => {
+    const rawText = [
+      'Abstract',
+      'We evaluate CI accelerators across ten Python projects.',
+      'I. Introduction',
+      'Continuous integration provides rapid feedback to developers.',
+      'II. Study Design',
+      'We filter repositories using Google BigQuery.',
+      'A. Data Filtering',
+      'Only Python projects using pytest are selected.',
+      'B. Project Ranking',
+      'Projects are ranked by commits, files, and tests.',
+      '3.1 Experimental Setup',
+      'Each failing commit is replayed under baseline, PA, and ML.',
+      'Conclusion',
+      'Program analysis currently provides higher trustworthiness.',
+    ].join('\n');
+
+    const req = new NextRequest('http://localhost:3000/api/ingest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'IEEE Sample Paper', rawText }),
+    });
+
+    const res = await INGEST_POST(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.title).toBe('IEEE Sample Paper');
+    expect(data.sections.map((s: { label: string }) => s.label)).toEqual([
+      'Abstract',
+      'Sec. I',
+      'Sec. II',
+      'Sec. A',
+      'Sec. B',
+      'Sec. 3.1',
+      'Conclusion',
+    ]);
+    expect(data.sections[3].title).toBe('Data Filtering');
+    expect(data.sections[3].excerpt).toContain('pytest');
   });
 });
