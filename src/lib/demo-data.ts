@@ -22,51 +22,58 @@ export const DEMO_PAPER: PaperDocument = {
   sourceUrl: 'https://arxiv.org/abs/1706.03762',
   abstract:
     'The dominant sequence transduction models are based on complex recurrent or convolutional neural networks that include an encoder and a decoder. We propose a new simple network architecture, the Transformer, based solely on attention mechanisms, dispensing with recurrence and convolutions entirely. Experiments on two machine translation tasks show these models to be superior in quality while being more parallelizable and requiring significantly less time to train.',
-  rawText: `Attention Is All You Need (Vaswani et al., NeurIPS 2017).
-§1 Introduction: Recurrent models typically factor computation along the symbol positions of the input and output sequences. This inherently sequential nature precludes parallelization within training examples, which becomes critical at longer sequence lengths, as memory constraints limit batching across examples. The Transformer relies entirely on an attention mechanism to draw global dependencies between input and output.
-§2 Background: The goal of reducing sequential computation also forms the foundation of the Extended Neural GPU, ByteNet and ConvS2S. In these models, the number of operations required to relate signals from two arbitrary input or output positions grows in the distance between positions, linearly for ConvS2S and logarithmically for ByteNet. In the Transformer this is reduced to a constant number of operations.
-§3.2.1 Scaled Dot-Product Attention: We compute the dot products of the query with all keys, divide each by sqrt(d_k), and apply a softmax function to obtain the weights on the values. Footnote 4: To illustrate why the dot products get large, assume that the components of q and k are independent random variables with mean 0 and variance 1. Then their dot product has mean 0 and variance d_k. We suspect that for large values of d_k, the dot products grow large in magnitude, pushing the softmax function into regions where it has extremely small gradients. Dot-product attention is much faster and more space-efficient in practice, since it can be implemented using highly optimized matrix multiplication code.
-§3.2.3 Decoder Self-Attention: Self-attention layers in the decoder allow each position in the decoder to attend to all positions in the decoder up to and including that position. We need to prevent leftward information flow in the decoder to preserve the auto-regressive property by masking out illegal connections.
-§3.5 Positional Encoding: Since our model contains no recurrence and no convolution, in order for the model to make use of the order of the sequence, we must inject some information about the relative or absolute position of the tokens in the sequence. We use sine and cosine functions of different frequencies. We also experimented with using learned positional embeddings instead, and found that the two versions produced nearly identical results (Table 3, row E).
-§4 Why Self-Attention: A self-attention layer connects all positions with a constant number of sequentially executed operations, whereas a recurrent layer requires O(n) sequential operations. Self-attention layers are faster than recurrent layers when the sequence length n is smaller than the representation dimensionality d, which is most often the case with sentence representations. To improve computational performance for tasks involving very long sequences, self-attention could be restricted to considering only a neighborhood of size r in the input sequence.
-§6.1 Machine Translation: Our model achieves 28.4 BLEU on the WMT 2014 English-to-German translation task, improving over the existing best results, including ensembles, by over 2 BLEU. On WMT 2014 English-to-French, our model establishes a new single-model state-of-the-art BLEU score of 41.8 after training for 3.5 days on eight GPUs.
-§6.3 English Constituency Parsing: We also evaluated the Transformer on English constituency parsing and achieved 92.7 F1 with semi-supervised training.
-§7 Conclusion: We plan to extend the Transformer to problems involving input and output modalities other than text and to investigate local, restricted attention mechanisms to efficiently handle large inputs and outputs such as images, audio and video.`,
+  rawText: `Abstract
+The dominant sequence transduction models are based on complex recurrent or convolutional neural networks that include an encoder and a decoder. We propose a new simple network architecture, the Transformer, based solely on attention mechanisms, dispensing with recurrence and convolutions entirely. Experiments on two machine translation tasks show these models to be superior in quality while being more parallelizable and requiring significantly less time to train. Our model achieves 28.4 BLEU on the WMT 2014 English-to-German translation task, improving over the existing best results, including ensembles, by over 2 BLEU.
+
+Section 1: Introduction
+Recurrent models typically factor computation along the symbol positions of the input and output sequences. This inherently sequential nature precludes parallelization within training examples, which becomes critical at longer sequence lengths, as memory constraints limit batching across examples. The Transformer relies entirely on an attention mechanism to draw global dependencies between input and output.
+
+Section 3.2.1: Scaled Dot-Product Attention
+We compute the dot products of the query with all keys, divide each by sqrt(d_k), and apply a softmax function to obtain the weights on the values. Footnote 4: To illustrate why the dot products get large, assume that the components of q and k are independent random variables with mean 0 and variance 1. Then their dot product has mean 0 and variance d_k. We suspect that for large values of d_k, the dot products grow large in magnitude, pushing the softmax function into regions where it has extremely small gradients. Dot-product attention is much faster and more space-efficient in practice, since it can be implemented using highly optimized matrix multiplication code.
+
+Section 3.5: Positional Encoding
+Since our model contains no recurrence and no convolution, in order for the model to make use of the order of the sequence, we must inject some information about the relative or absolute position of the tokens in the sequence. We use sine and cosine functions of different frequencies. We also experimented with using learned positional embeddings instead, and found that the two versions produced nearly identical results (Table 3, row E).
+
+Section 4: Why Self-Attention
+A self-attention layer connects all positions with a constant number of sequentially executed operations, whereas a recurrent layer requires O(n) sequential operations. self-attention layers are faster than recurrent layers when the sequence length n is smaller than the representation dimensionality d, which is most often the case with sentence representations... To improve computational performance for tasks involving very long sequences, self-attention could be restricted to considering only a neighborhood of size r in the input sequence.
+
+Section 6: Results
+Our model achieves 28.4 BLEU on the WMT 2014 English-to-German translation task, improving over the existing best results, including ensembles, by over 2 BLEU. On WMT 2014 English-to-French, our model establishes a new single-model state-of-the-art BLEU score of 41.8 after training for 3.5 days on eight GPUs. We also evaluated the Transformer on English constituency parsing and achieved 92.7 F1 with semi-supervised training.`,
   sections: [
     {
       id: 'sec-1',
-      label: '§1',
+      label: 'Sec. 1',
       title: 'Introduction & Motivation',
       excerpt:
-        'This inherently sequential nature precludes parallelization within training examples, which becomes critical at longer sequence lengths...',
+        'Recurrent models typically factor computation along the symbol positions of the input and output sequences. Aligning the positions to steps in computation time, they generate a sequence of hidden states h_t as a function of the previous hidden state h_{t-1} and the input for position t. This inherently sequential nature precludes parallelization within training examples, which becomes critical at longer sequence lengths, as memory constraints limit batching across examples. In this work we propose the Transformer, a model architecture eschewing recurrence and instead relying entirely on an attention mechanism to draw global dependencies between input and output.',
     },
     {
       id: 'sec-3-2-1',
-      label: '§3.2.1',
+      label: 'Sec. 3.2.1',
       title: 'Scaled Dot-Product Attention',
       excerpt:
-        'We compute the dot products of the query with all keys, divide each by √d_k, and apply a softmax function to obtain the weights on the values.',
+        'We call our particular attention "Scaled Dot-Product Attention". The input consists of queries and keys of dimension d_k, and values of dimension d_v. We compute the dot products of the query with all keys, divide each by sqrt(d_k), and apply a softmax function to obtain the weights on the values. While additive attention and dot-product attention are similar in theoretical complexity, dot-product attention is much faster and more space-efficient in practice, since it can be implemented using highly optimized matrix multiplication code. Footnote 4: We suspect that for large values of d_k, the dot products grow large in magnitude, pushing the softmax function into regions where it has extremely small gradients. To counteract this effect, we scale the dot products by 1/sqrt(d_k).',
     },
     {
       id: 'sec-3-5',
-      label: '§3.5',
+      label: 'Sec. 3.5',
       title: 'Positional Encoding',
       excerpt:
-        'Since our model contains no recurrence and no convolution, we inject sine and cosine positional encodings into the input embeddings.',
+        'Since our model contains no recurrence and no convolution, in order for the model to make use of the order of the sequence, we must inject some information about the relative or absolute position of the tokens in the sequence. To this end, we add "positional encodings" to the input embeddings at the bottoms of the encoder and decoder stacks. We use sine and cosine functions of different frequencies. We also experimented with using learned positional embeddings instead, and found that the two versions produced nearly identical results (see Table 3, row E).',
     },
     {
       id: 'sec-4',
-      label: '§4',
+      label: 'Sec. 4',
       title: 'Why Self-Attention (Table 1)',
       excerpt:
-        'A self-attention layer connects all positions with a constant number of sequentially executed operations, whereas a recurrent layer requires O(n).',
+        'In this section we compare various aspects of self-attention layers to the recurrent and convolutional layers commonly used for mapping one variable-length sequence to another. A self-attention layer connects all positions with a constant number of sequentially executed operations, whereas a recurrent layer requires O(n) sequential operations. In terms of computational complexity, self-attention layers are faster than recurrent layers when the sequence length n is smaller than the representation dimensionality d, which is most often the case with sentence representations used by state-of-the-art models in machine translations. To improve computational performance for tasks involving very long sequences, self-attention could be restricted to considering only a neighborhood of size r in the input sequence.',
     },
     {
       id: 'sec-6',
-      label: '§6',
+      label: 'Sec. 6',
       title: 'Results (Translation & Parsing)',
       excerpt:
-        'Our model achieves 28.4 BLEU on WMT 2014 English-to-German and 41.8 BLEU on English-to-French, plus English constituency parsing.',
+        'On the WMT 2014 English-to-German translation task, the big transformer model outperforms the previously reported best models (including ensembles) by more than 2.0 BLEU, establishing a new state-of-the-art BLEU score of 28.4. On the WMT 2014 English-to-French translation task, our big model achieves a BLEU score of 41.8, outperforming all of the previously published single models, at less than 1/4 the training cost of the previous state-of-the-art model. To evaluate if the Transformer can generalize to other tasks we performed experiments on English constituency parsing, achieving 92.7 F1 with semi-supervised training.',
     },
   ],
   isDemo: true,
@@ -165,7 +172,7 @@ export const DEMO_PASS1: Pass1Data = {
       title: 'An Image is Worth 16x16 Words (Vision Transformer / ViT)',
       authors: 'Dosovitskiy et al.',
       year: 2021,
-      relation: 'Applies Transformer directly to image patches, answering §7 future work.',
+      relation: 'Applies Transformer directly to image patches, answering Sec. 7 future work.',
       ring: 'citing',
     },
     {
@@ -185,7 +192,7 @@ export const DEMO_PASS1: Pass1Data = {
       category: 'research_question',
       quote:
         'This inherently sequential nature precludes parallelization within training examples, which becomes critical at longer sequence lengths, as memory constraints limit batching across examples.',
-      section: '§1',
+      section: 'Sec. 1',
     },
     {
       id: 'hl-2',
@@ -199,14 +206,14 @@ export const DEMO_PASS1: Pass1Data = {
       category: 'evidence',
       quote:
         'Our model achieves 28.4 BLEU on the WMT 2014 English-to-German translation task, improving over the existing best results, including ensembles, by over 2 BLEU.',
-      section: 'Abstract; §6.1, Table 2',
+      section: 'Abstract; Sec. 6.1, Table 2',
     },
     {
       id: 'hl-4',
       category: 'assumption',
       quote:
         'self-attention layers are faster than recurrent layers when the sequence length n is smaller than the representation dimensionality d, which is most often the case with sentence representations...',
-      section: '§4',
+      section: 'Sec. 4',
     },
   ],
   fiveCs: {
@@ -214,11 +221,11 @@ export const DEMO_PASS1: Pass1Data = {
     context:
       'Neural machine translation; replaces recurrence and convolution in encoder-decoder models (cf. Bahdanau 2015, Gehring 2017).',
     correctness:
-      'Two translation benchmarks and one parsing task. The title claims more than is tested. Assumes short sequences n < d (§4).',
+      'Two translation benchmarks and one parsing task. The title claims more than is tested. Assumes short sequences n < d (Sec. 4).',
     contributions:
       'The Transformer; multi-head scaled dot-product attention; state-of-the-art BLEU at a fraction of the training cost.',
     clarity:
-      'Clear but dense. The whole model is in one figure; key details are spread over §3 and §5.',
+      'Clear but dense. The whole model is in one figure; key details are spread over Sec. 3 and Sec. 5.',
   },
   decision: 'continue',
   readingPlan: {
@@ -238,7 +245,7 @@ export const DEMO_PASS2_CONNECTIONS: Pass2Data['connections'] = [
     otherPaperQuote:
       '"to automatically (soft-)search for parts of a source sentence that are relevant to predicting a target word" (Abstract)',
     currentPaperQuote:
-      '"relies entirely on an attention mechanism to draw global dependencies between input and output" (§1)',
+      '"relies entirely on an attention mechanism to draw global dependencies between input and output" (Sec. 1)',
     explanation:
       'Bahdanau et al. add attention to a recurrent network; Vaswani et al. remove the recurrent network and keep only attention.',
   },
@@ -249,7 +256,7 @@ export const DEMO_PASS2_CONNECTIONS: Pass2Data['connections'] = [
     otherPaperQuote:
       '"an architecture based entirely on convolutional neural networks" (Abstract)',
     currentPaperQuote:
-      'operations needed to relate two positions grow "linearly for ConvS2S", whereas "in the Transformer this is reduced to a constant number of operations" (§2)',
+      'operations needed to relate two positions grow "linearly for ConvS2S", whereas "in the Transformer this is reduced to a constant number of operations" (Sec. 2)',
     explanation:
       'Both drop recurrence so training runs in parallel, but Transformer reduces maximum path length between distant positions from O(n) to O(1).',
   },
@@ -260,7 +267,7 @@ export const DEMO_PASS2_SECTION_QA: Record<
   { question: string; expectedKeywords: string[]; feedbackRight: string; feedbackPartial: string; quote: string; location: string }
 > = {
   'sec-1': {
-    question: 'What core bottleneck in recurrent sequence models does §1 identify, and why does it hurt long sequences?',
+    question: 'What core bottleneck in recurrent sequence models does Sec. 1 identify, and why does it hurt long sequences?',
     expectedKeywords: ['sequential', 'parallel', 'memory', 'batch'],
     feedbackRight:
       'Spot on — you caught both sequential computation blocking within-example parallelization and memory limits restricting batching at longer lengths.',
@@ -268,7 +275,7 @@ export const DEMO_PASS2_SECTION_QA: Record<
       'Partly right. You noted sequential processing, but missed the memory constraint: it limits batching across examples as sequence lengths grow.',
     quote:
       'This inherently sequential nature precludes parallelization within training examples, which becomes critical at longer sequence lengths, as memory constraints limit batching across examples.',
-    location: '§1, quoted',
+    location: 'Sec. 1, quoted',
   },
   'sec-3-2-1': {
     question: 'Why are the dot products divided by √d_k in scaled dot-product attention?',
@@ -279,7 +286,7 @@ export const DEMO_PASS2_SECTION_QA: Record<
       'Partly. The paper says that for large d_k the dot products grow large, which pushes the softmax into regions where it has extremely small gradients. You missed the reason the size matters: training slows down (and it rests on a footnote variance argument, not an ablation).',
     quote:
       'We suspect that for large values of d_k, the dot products grow large in magnitude, pushing the softmax function into regions where it has extremely small gradients.',
-    location: '§3.2.1 & Footnote 4, quoted',
+    location: 'Sec. 3.2.1 & Footnote 4, quoted',
   },
   'sec-3-5': {
     question: 'Without recurrence or convolution, how does the model know word order, and did learned encodings work differently?',
@@ -290,7 +297,7 @@ export const DEMO_PASS2_SECTION_QA: Record<
       'Close! Fixed sinusoidal positional encodings are added to the input embeddings, and the paper reports learned positional embeddings produced nearly identical results.',
     quote:
       'We use sine and cosine functions of different frequencies. We also experimented with using learned positional embeddings instead, and found that the two versions produced nearly identical results.',
-    location: '§3.5; Table 3, row E, quoted',
+    location: 'Sec. 3.5; Table 3, row E, quoted',
   },
   'sec-4': {
     question: 'In Table 1, what is the computational trade-off of self-attention compared to a recurrent layer, and under what assumption does self-attention win?',
@@ -301,10 +308,10 @@ export const DEMO_PASS2_SECTION_QA: Record<
       'Partly right. Self-attention connects all positions in O(1) sequential steps, but its per-layer complexity is O(n²·d) vs O(n·d²) for recurrence — assuming n < d.',
     quote:
       'A self-attention layer connects all positions with a constant number of sequentially executed operations, whereas a recurrent layer requires O(n) sequential operations. Self-attention layers are faster than recurrent layers when the sequence length n is smaller than the representation dimensionality d.',
-    location: '§4, Table 1, quoted',
+    location: 'Sec. 4, Table 1, quoted',
   },
   'sec-6': {
-    question: 'Does the experimental evidence in §6 support the broad claim in the title "Attention Is All You Need"?',
+    question: 'Does the experimental evidence in Sec. 6 support the broad claim in the title "Attention Is All You Need"?',
     expectedKeywords: ['translation', 'parsing', 'two', 'limited', 'benchmark'],
     feedbackRight:
       'Sharp critical eye! The experiments only evaluate two WMT 2014 machine translation tasks and English constituency parsing — far narrower than every sequence task.',
@@ -312,7 +319,7 @@ export const DEMO_PASS2_SECTION_QA: Record<
       'Notice the scope gap: the paper only tests two machine translation benchmarks (WMT 2014 En-De and En-Fr) and English constituency parsing, not general sequence modeling.',
     quote:
       'Our model achieves 28.4 BLEU on the WMT 2014 English-to-German translation task... We also evaluated the Transformer on English constituency parsing.',
-    location: '§6.1 & §6.3, quoted',
+    location: 'Sec. 6.1 & Sec. 6.3, quoted',
   },
 };
 
@@ -328,13 +335,13 @@ export const DEMO_PASS3: Pass3Data = {
   ],
   rebuildDiff: {
     leftOut: [
-      'Self-attention in the decoder is masked, so a position cannot attend to future positions (§3.2.3).',
+      'Self-attention in the decoder is masked, so a position cannot attend to future positions (Sec. 3.2.3).',
     ],
     added: [
       'You assumed the positional encodings are learned. The paper uses fixed sinusoids, and reports that learned ones work about as well (Table 3, row E).',
     ],
     notChallenged: [
-      'That results on sentence-length inputs carry over to long sequences, where self-attention cost grows quadratically as O(n²) (§4).',
+      'That results on sentence-length inputs carry over to long sequences, where self-attention cost grows quadratically as O(n²) (Sec. 4).',
     ],
   },
   nuggets: [
@@ -343,7 +350,7 @@ export const DEMO_PASS3: Pass3Data = {
       title: 'Self-attention connects any two positions in one step',
       quote:
         'a self-attention layer connects all positions with a constant number of sequentially executed operations, whereas a recurrent layer requires O(n) sequential operations.',
-      sourceRef: '[[Vaswani 2017 - Attention Is All You Need]] §4, Table 1',
+      sourceRef: '[[Vaswani 2017 - Attention Is All You Need]] Sec. 4, Table 1',
       synthesis: 'The price is O(n²·d) work per layer, against O(n·d²) for a recurrent layer.',
       status: 'kept',
     },
@@ -352,7 +359,7 @@ export const DEMO_PASS3: Pass3Data = {
       title: 'Scale dot products by 1/√d_k to keep softmax gradients alive',
       quote:
         'for large values of d_k, the dot products grow large in magnitude, pushing the softmax function into regions where it has extremely small gradients.',
-      sourceRef: '[[Vaswani 2017 - Attention Is All You Need]] §3.2.1, Footnote 4',
+      sourceRef: '[[Vaswani 2017 - Attention Is All You Need]] Sec. 3.2.1, Footnote 4',
       synthesis: 'Justified as a suspicion via a variance argument, not proved or directly ablated.',
       status: 'kept',
     },
@@ -361,7 +368,7 @@ export const DEMO_PASS3: Pass3Data = {
       title: 'Attention is order-blind; position must be added',
       quote:
         'Since our model contains no recurrence and no convolution, in order for the model to make use of the order of the sequence, we must inject some information about the relative or absolute position.',
-      sourceRef: '[[Vaswani 2017 - Attention Is All You Need]] §3.5',
+      sourceRef: '[[Vaswani 2017 - Attention Is All You Need]] Sec. 3.5',
       synthesis: 'Sinusoidal and learned positional embeddings perform nearly identically (Table 3, row E).',
       status: 'kept',
     },
@@ -370,7 +377,7 @@ export const DEMO_PASS3: Pass3Data = {
       title: 'Decoder self-attention is masked so a position cannot see the future',
       quote:
         'We need to prevent leftward information flow in the decoder to preserve the auto-regressive property.',
-      sourceRef: '[[Vaswani 2017 - Attention Is All You Need]] §3.2.3',
+      sourceRef: '[[Vaswani 2017 - Attention Is All You Need]] Sec. 3.2.3',
       synthesis: 'Caught during Pass 3 rebuild diff — essential for causal generation.',
       status: 'proposed',
     },
@@ -384,7 +391,7 @@ export const DEMO_PASS3: Pass3Data = {
       targetType: 'library',
       relation: 'extends',
       explanation: 'LSTM shortens effective path through time with gated memory; self-attention removes the sequential path altogether.',
-      quoteBothSides: 'LSTM uses constant error carousels across O(n) steps; Transformer uses "a constant number of sequentially executed operations" (§4).',
+      quoteBothSides: 'LSTM uses constant error carousels across O(n) steps; Transformer uses "a constant number of sequentially executed operations" (Sec. 4).',
       status: 'accepted',
     },
     {
@@ -395,7 +402,7 @@ export const DEMO_PASS3: Pass3Data = {
       targetType: 'project',
       relation: 'fits',
       explanation: "The project's recurrent encoder struggles with dependencies between distant packets (note: traces are much longer than sentences).",
-      quoteBothSides: 'Project note: packet correlations span 5k+ events; Vaswani §4 assumes n < d for sentence-length inputs.',
+      quoteBothSides: 'Project note: packet correlations span 5k+ events; Vaswani Sec. 4 assumes n < d for sentence-length inputs.',
       status: 'accepted',
     },
     {
@@ -406,7 +413,7 @@ export const DEMO_PASS3: Pass3Data = {
       targetType: 'library',
       relation: 'agrees',
       explanation: 'Both non-recurrent models add position embeddings to the input.',
-      quoteBothSides: 'ConvS2S adds absolute position embeddings; Vaswani §3.5 injects positional encodings into input embeddings.',
+      quoteBothSides: 'ConvS2S adds absolute position embeddings; Vaswani Sec. 3.5 injects positional encodings into input embeddings.',
       status: 'pending',
     },
   ],
@@ -415,7 +422,7 @@ export const DEMO_PASS3: Pass3Data = {
       id: 'op-1',
       problem: 'Cost grows with the square of the sequence length — how far can self-attention scale?',
       whyItMatters: 'Blocks long-document, audio, video, and network-trace tasks where n >> d.',
-      sourceNugget: 'Self-attention connects any two positions in one step (§4 unchallenged assumption)',
+      sourceNugget: 'Self-attention connects any two positions in one step (Sec. 4 unchallenged assumption)',
       kept: true,
     },
     {
@@ -428,7 +435,7 @@ export const DEMO_PASS3: Pass3Data = {
     {
       id: 'op-3',
       problem: 'Does pure self-attention work beyond 1D text (images, audio, video)?',
-      whyItMatters: 'Positional structure in 2D/3D modalities differs fundamentally from 1D token sequences (§7).',
+      whyItMatters: 'Positional structure in 2D/3D modalities differs fundamentally from 1D token sequences (Sec. 7).',
       sourceNugget: 'Attention is order-blind; position must be added',
       kept: true,
     },
@@ -446,20 +453,20 @@ export const DEMO_PASS3: Pass3Data = {
 **Prepared via:** PaperPass (Keshav & Ganjali 2026 Three-Pass Method)
 
 ## Main Thrust (Verified Summary)
-- Replaces recurrence and convolution entirely with multi-head scaled dot-product attention so every token sees every other token in $O(1)$ sequential steps [§3, §4].
-- Enables parallel training across sequence positions, achieving 28.4 BLEU (WMT14 En-De) and 41.8 BLEU (WMT14 En-Fr) at a fraction of prior compute [§5, §6.1].
-- Evaluated on two translation benchmarks and English constituency parsing—not all sequence tasks [§6.1, §6.3].
+- Replaces recurrence and convolution entirely with multi-head scaled dot-product attention so every token sees every other token in $O(1)$ sequential steps [Sec. 3, Sec. 4].
+- Enables parallel training across sequence positions, achieving 28.4 BLEU (WMT14 En-De) and 41.8 BLEU (WMT14 En-Fr) at a fraction of prior compute [Sec. 5, Sec. 6.1].
+- Evaluated on two translation benchmarks and English constituency parsing—not all sequence tasks [Sec. 6.1, Sec. 6.3].
 
 ## Core Nuggets
-1. **Self-attention connects any two positions in one step** — $O(1)$ sequential ops at $O(n^2 d)$ per-layer cost [§4, Table 1].
-2. **Scale dot products by $1/\\sqrt{d_k}$** — prevents softmax gradient vanishing (stated as a variance suspicion) [§3.2.1, Footnote 4].
-3. **Attention is order-blind** — sinusoidal and learned positional encodings perform nearly identically [§3.5, Table 3 row E].
+1. **Self-attention connects any two positions in one step** — $O(1)$ sequential ops at $O(n^2 d)$ per-layer cost [Sec. 4, Table 1].
+2. **Scale dot products by $1/\\sqrt{d_k}$** — prevents softmax gradient vanishing (stated as a variance suspicion) [Sec. 3.2.1, Footnote 4].
+3. **Attention is order-blind** — sinusoidal and learned positional encodings perform nearly identically [Sec. 3.5, Table 3 row E].
 
 ## Reading-Group Discussion Questions (1 per Open Problem)
-1. **Scaling past $O(n^2)$:** When sequence length $n \\gg d$ (e.g., long documents or traces), what sparse or linear approximations preserve $O(1)$ global context? *(From §4)*
-2. **Paths vs. Compute:** How could we cleanly ablate whether BLEU gains stem from shorter dependency paths or simply from training more tokens per GPU-hour? *(From Table 1 & §6)*
-3. **Beyond Text:** How should positional encodings change when moving from 1D token streams to 2D images or irregular graphs? *(From §3.5, §7)*
-4. **Testing the Variance Suspicion:** What happens to gradient norms if we remove $1/\\sqrt{d_k}$ scaling while adjusting initialization or LayerNorm placement? *(From §3.2.1, Footnote 4)*`,
+1. **Scaling past $O(n^2)$:** When sequence length $n \\gg d$ (e.g., long documents or traces), what sparse or linear approximations preserve $O(1)$ global context? *(From Sec. 4)*
+2. **Paths vs. Compute:** How could we cleanly ablate whether BLEU gains stem from shorter dependency paths or simply from training more tokens per GPU-hour? *(From Table 1 & Sec. 6)*
+3. **Beyond Text:** How should positional encodings change when moving from 1D token streams to 2D images or irregular graphs? *(From Sec. 3.5, Sec. 7)*
+4. **Testing the Variance Suspicion:** What happens to gradient norms if we remove $1/\\sqrt{d_k}$ scaling while adjusting initialization or LayerNorm placement? *(From Sec. 3.2.1, Footnote 4)*`,
 };
 
 export const DEMO_TRIAGE: TriageResult = {

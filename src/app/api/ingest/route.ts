@@ -86,19 +86,19 @@ function splitIntoSections(rawText: string) {
         .slice(0, 220);
       sections.push({
         id: `sec-${match[1].replace(/\./g, '-')}`,
-        label: `§${match[1]}`,
+        label: `Sec. ${match[1]}`,
         title: match[2].trim(),
-        excerpt: excerpt || 'Read this section in the paper before unlocking the Socratic question.',
+        excerpt: excerpt || 'Read this section in the paper before unlocking the question.',
       });
     }
   }
 
   if (sections.length === 0) {
     return [
-      { id: 'sec-1', label: '§1', title: 'Introduction', excerpt: rawText.slice(0, 220) },
-      { id: 'sec-2', label: '§2', title: 'Method / Architecture', excerpt: rawText.slice(220, 440) },
-      { id: 'sec-3', label: '§3', title: 'Experiments & Evaluation', excerpt: rawText.slice(440, 660) },
-      { id: 'sec-4', label: '§4', title: 'Discussion & Conclusion', excerpt: rawText.slice(660, 880) },
+      { id: 'sec-1', label: 'Sec. 1', title: 'Introduction', excerpt: rawText.slice(0, 600) },
+      { id: 'sec-2', label: 'Sec. 2', title: 'Method / Architecture', excerpt: rawText.slice(600, 1200) },
+      { id: 'sec-3', label: 'Sec. 3', title: 'Experiments & Evaluation', excerpt: rawText.slice(1200, 1800) },
+      { id: 'sec-4', label: 'Sec. 4', title: 'Discussion & Conclusion', excerpt: rawText.slice(1800, 2400) },
     ];
   }
 

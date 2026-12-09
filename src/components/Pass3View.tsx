@@ -13,6 +13,8 @@ import {
   Save,
   ArrowRight,
   ArrowLeft,
+  GitBranch,
+  FileText,
 } from 'lucide-react';
 import { PaperDocument, Pass3Data, ProviderConfig } from '@/lib/types';
 
@@ -29,7 +31,7 @@ interface Pass3ViewProps {
 type Pass3Step = 1 | 2 | 3;
 
 const PASS3_STEPS: Array<{ id: Pass3Step; title: string; short: string }> = [
-  { id: 1, title: 'Rebuild & Diff', short: 'Reconstruct & find gaps' },
+  { id: 1, title: 'Rebuild & Diff', short: 'Outline or GitHub repo' },
   { id: 2, title: 'Insights & Links', short: 'Nuggets & open problems' },
   { id: 3, title: 'Handout', short: 'Share & save to library' },
 ];
@@ -44,6 +46,8 @@ export function Pass3View({
   savedNotice,
 }: Pass3ViewProps) {
   const [step, setStep] = useState<Pass3Step>(1);
+  const [rebuildMode, setRebuildMode] = useState<'outline' | 'github'>('outline');
+  const [githubUrl, setGithubUrl] = useState('');
   const [hintQuery, setHintQuery] = useState('');
   const [loadingHint, setLoadingHint] = useState(false);
   const [loadingDiff, setLoadingDiff] = useState(false);
@@ -86,7 +90,12 @@ export function Pass3View({
   };
 
   const handleCompareRebuild = async () => {
-    if (!pass3.rebuildNotes.trim()) return;
+    const combined =
+      rebuildMode === 'github' && githubUrl.trim()
+        ? `GitHub Repo / Implementation Link: ${githubUrl.trim()}\n\n${pass3.rebuildNotes}`
+        : pass3.rebuildNotes;
+
+    if (!combined.trim()) return;
     setLoadingDiff(true);
     setError(null);
     try {
@@ -97,7 +106,7 @@ export function Pass3View({
           action: 'pass3_rebuild_diff',
           config: providerConfig,
           paperText: paper.rawText,
-          reconstruction: pass3.rebuildNotes,
+          reconstruction: combined,
         }),
       });
       const data = await res.json();
@@ -139,9 +148,13 @@ export function Pass3View({
   };
 
   const handleCopyHandout = async () => {
-    await navigator.clipboard.writeText(pass3.handoutMarkdown);
-    setCopiedHandout(true);
-    setTimeout(() => setCopiedHandout(false), 2000);
+    try {
+      await navigator.clipboard.writeText(pass3.handoutMarkdown);
+      setCopiedHandout(true);
+      setTimeout(() => setCopiedHandout(false), 2000);
+    } catch {
+      // ignore clipboard errors in restricted environments
+    }
   };
 
   return (
@@ -153,7 +166,7 @@ export function Pass3View({
             Pass 3 · Rebuild &amp; Insights
           </h1>
           <p className="mt-1 text-sm text-stone-500">
-            Reconstruct the idea from memory, compare gaps, and keep insights worth remembering.
+            Think through the idea on paper—or link a toy GitHub repo you built in your IDE—then check what you missed.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -184,6 +197,7 @@ export function Pass3View({
             <button
               key={s.id}
               type="button"
+              aria-current={active ? 'step' : undefined}
               onClick={() => setStep(s.id)}
               className={`eink-card rounded-xl border px-4 py-3 text-left transition-all ${
                 active
@@ -221,23 +235,73 @@ export function Pass3View({
           <div className="space-y-6">
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
               <div className="lg:col-span-7">
-                <h2 className="font-serif text-xl font-semibold text-stone-900">
-                  Your Reconstruction
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-serif text-xl font-semibold text-stone-900">
+                    Your Reconstruction
+                  </h2>
+                  {/* Conceptual Outline vs GitHub Repo Link */}
+                  <div className="flex rounded-lg bg-stone-100 p-1 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setRebuildMode('outline')}
+                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium ${
+                        rebuildMode === 'outline'
+                          ? 'bg-white text-stone-900 shadow-xs'
+                          : 'text-stone-600'
+                      }`}
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      Think-Through
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRebuildMode('github')}
+                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium ${
+                        rebuildMode === 'github'
+                          ? 'bg-white text-stone-900 shadow-xs'
+                          : 'text-stone-600'
+                      }`}
+                    >
+                      <GitBranch className="h-3.5 w-3.5" />
+                      GitHub Repo Link
+                    </button>
+                  </div>
+                </div>
+
                 <p className="mt-1 text-sm text-stone-500">
-                  Outline the architecture, derivation, or code from memory, then compare it against the paper.
+                  {rebuildMode === 'outline'
+                    ? 'You don’t need to write full code here—just sketch the core idea, steps, or derivation from memory.'
+                    : 'Built a toy implementation in your IDE or coding agent? Paste the GitHub link and a short summary of what you built.'}
                 </p>
+
+                {rebuildMode === 'github' && (
+                  <div className="mt-3">
+                    <input
+                      type="url"
+                      value={githubUrl}
+                      onChange={(e) => setGithubUrl(e.target.value)}
+                      placeholder="https://github.com/your-name/mini-transformer"
+                      className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 font-mono text-xs text-stone-900 focus:border-stone-900 focus:outline-none"
+                    />
+                  </div>
+                )}
+
                 <textarea
                   rows={6}
                   value={pass3.rebuildNotes}
                   onChange={(e) => onUpdatePass3({ ...pass3, rebuildNotes: e.target.value })}
-                  placeholder="Write your reconstruction here..."
-                  className="mt-4 w-full rounded-xl border border-stone-200 p-4 text-sm leading-relaxed text-stone-900 focus:border-stone-900 focus:outline-none"
+                  placeholder={
+                    rebuildMode === 'outline'
+                      ? 'Sketch the paper’s core mechanism, claims, and assumptions from memory...'
+                      : 'Summarize what your implementation covers, any simplifications you made, and what you tested...'
+                  }
+                  className="mt-3 w-full rounded-xl border border-stone-200 p-4 text-sm leading-relaxed text-stone-900 focus:border-stone-900 focus:outline-none"
                 />
+
                 <button
                   type="button"
                   onClick={handleCompareRebuild}
-                  disabled={loadingDiff || !pass3.rebuildNotes.trim()}
+                  disabled={loadingDiff || (!pass3.rebuildNotes.trim() && !githubUrl.trim())}
                   className="mt-3 inline-flex items-center gap-2 rounded-xl bg-stone-900 px-4 py-2 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
                 >
                   {loadingDiff && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -248,7 +312,7 @@ export function Pass3View({
               <div className="rounded-xl bg-[#F8F7F4] p-5 lg:col-span-5">
                 <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-stone-600 uppercase">
                   <Lightbulb className="h-3.5 w-3.5 text-amber-600" />
-                  Hint Only (No Spoilers)
+                  Stuck? Hint Only (No Spoilers)
                 </div>
                 <div className="mt-3 max-h-40 space-y-2.5 overflow-y-auto text-sm">
                   {pass3.hintHistory.map((h) => (
@@ -279,7 +343,7 @@ export function Pass3View({
 
             {pass3.rebuildDiff && (
               <div className="grid grid-cols-1 gap-4 border-t border-stone-100 pt-6 md:grid-cols-3">
-                <div className="rounded-xl bg-rose-50/50 p-4">
+                <div className="rounded-xl border border-rose-200/70 bg-rose-50/60 p-4">
                   <h3 className="text-xs font-semibold tracking-wide text-rose-800 uppercase">
                     Left Out
                   </h3>
@@ -289,7 +353,7 @@ export function Pass3View({
                     ))}
                   </ul>
                 </div>
-                <div className="rounded-xl bg-blue-50/50 p-4">
+                <div className="rounded-xl border border-blue-200/70 bg-blue-50/60 p-4">
                   <h3 className="text-xs font-semibold tracking-wide text-blue-800 uppercase">
                     Added (Not in Paper)
                   </h3>
@@ -299,7 +363,7 @@ export function Pass3View({
                     ))}
                   </ul>
                 </div>
-                <div className="rounded-xl bg-amber-50/60 p-4">
+                <div className="rounded-xl border border-amber-200/70 bg-amber-50/70 p-4">
                   <h3 className="text-xs font-semibold tracking-wide text-amber-800 uppercase">
                     Unchallenged Assumptions
                   </h3>
@@ -316,7 +380,6 @@ export function Pass3View({
 
         {step === 2 && (
           <div className="space-y-8">
-            {/* Nuggets & Links */}
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
               <div>
                 <h2 className="font-serif text-xl font-semibold text-stone-900">
@@ -330,7 +393,7 @@ export function Pass3View({
                         n.status === 'dropped'
                           ? 'border-stone-200 bg-stone-50 opacity-50'
                           : n.status === 'kept'
-                          ? 'border-emerald-200 bg-emerald-50/30'
+                          ? 'border-emerald-200 bg-emerald-50/40'
                           : 'border-stone-200 bg-[#F8F7F4]'
                       }`}
                     >
@@ -352,7 +415,7 @@ export function Pass3View({
                             }
                             className={`rounded-md px-2 py-0.5 text-xs font-medium ${
                               n.status === 'kept'
-                                ? 'bg-emerald-700 text-white'
+                                ? 'bg-emerald-600 text-white'
                                 : 'border border-stone-200 bg-white text-stone-600'
                             }`}
                           >
@@ -370,7 +433,7 @@ export function Pass3View({
                             }
                             className={`rounded-md px-2 py-0.5 text-xs font-medium ${
                               n.status === 'dropped'
-                                ? 'bg-stone-700 text-white'
+                                ? 'bg-slate-600 text-white'
                                 : 'border border-stone-200 bg-white text-stone-600'
                             }`}
                           >
@@ -425,13 +488,13 @@ export function Pass3View({
                         lnk.status === 'rejected'
                           ? 'border-stone-200 bg-stone-50 opacity-50'
                           : lnk.status === 'accepted'
-                          ? 'border-emerald-200 bg-emerald-50/30'
+                          ? 'border-emerald-200 bg-emerald-50/40'
                           : 'border-stone-200 bg-[#F8F7F4]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <span className="text-[11px] font-semibold text-stone-500 uppercase">
+                          <span className="text-[11px] font-semibold text-blue-700 uppercase">
                             {lnk.relation}
                           </span>
                           <p className="font-medium text-stone-900">
@@ -452,7 +515,7 @@ export function Pass3View({
                             }
                             className={`rounded-md p-1 ${
                               lnk.status === 'accepted'
-                                ? 'bg-emerald-700 text-white'
+                                ? 'bg-emerald-600 text-white'
                                 : 'border border-stone-200 bg-white text-stone-600'
                             }`}
                           >
@@ -471,7 +534,7 @@ export function Pass3View({
                             }
                             className={`rounded-md p-1 ${
                               lnk.status === 'rejected'
-                                ? 'bg-rose-700 text-white'
+                                ? 'bg-rose-600 text-white'
                                 : 'border border-stone-200 bg-white text-stone-600'
                             }`}
                           >

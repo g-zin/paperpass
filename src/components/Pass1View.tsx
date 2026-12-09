@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   SkipForward,
@@ -8,13 +8,22 @@ import {
   Tablet,
   ArrowRight,
   ArrowLeft,
-  AlertCircle,
+  BookOpen,
+  FileText,
+  List,
+  Layers,
+  Compass,
+  ShieldCheck,
+  Sparkles,
+  Eye,
+  Check,
 } from 'lucide-react';
 import {
   BackgroundStatus,
   HighlightCategory,
   PaperDocument,
   Pass1Data,
+  PaperHighlight,
 } from '@/lib/types';
 
 interface Pass1ViewProps {
@@ -27,47 +36,138 @@ interface Pass1ViewProps {
 }
 
 type Pass1Step = 1 | 2 | 3 | 4;
+type ContextRingFilter = 'all' | 'inner' | 'reference' | 'citing';
 
 const PASS1_STEPS: Array<{ id: Pass1Step; title: string; short: string }> = [
   { id: 1, title: 'Background', short: 'Assumed concepts' },
   { id: 2, title: 'Context', short: 'Library & field' },
-  { id: 3, title: 'Highlights', short: '4-color quotes' },
-  { id: 4, title: 'Five Cs', short: 'Decide & plan' },
+  { id: 3, title: 'Highlights', short: '4-color paper view' },
+  { id: 4, title: 'Five Cs', short: 'Verify & decide' },
 ];
 
+/**
+ * Rich, vivid highlighter palette (like physical fluorescent markers on paper).
+ */
 const HIGHLIGHT_META: Record<
   HighlightCategory,
-  { label: string; border: string; bg: string; dot: string; text: string }
+  {
+    label: string;
+    border: string;
+    bg: string;
+    markBg: string;
+    dot: string;
+    text: string;
+    pillActive: string;
+  }
 > = {
   research_question: {
     label: 'Question',
-    border: 'border-l-rose-500',
-    bg: 'bg-rose-50/40',
-    dot: 'bg-rose-500',
-    text: 'text-rose-700',
+    border: 'border-l-rose-600',
+    bg: 'bg-rose-100/70',
+    markBg: 'bg-rose-200/90 text-rose-950 decoration-rose-500',
+    dot: 'bg-rose-600',
+    text: 'text-rose-800',
+    pillActive: 'bg-rose-600 text-white border-rose-600',
   },
   claim: {
     label: 'Claim',
-    border: 'border-l-blue-500',
-    bg: 'bg-blue-50/40',
-    dot: 'bg-blue-500',
-    text: 'text-blue-700',
+    border: 'border-l-blue-600',
+    bg: 'bg-blue-100/70',
+    markBg: 'bg-blue-200/90 text-blue-950 decoration-blue-500',
+    dot: 'bg-blue-600',
+    text: 'text-blue-800',
+    pillActive: 'bg-blue-600 text-white border-blue-600',
   },
   evidence: {
     label: 'Evidence',
-    border: 'border-l-emerald-500',
-    bg: 'bg-emerald-50/40',
-    dot: 'bg-emerald-500',
-    text: 'text-emerald-700',
+    border: 'border-l-emerald-600',
+    bg: 'bg-emerald-100/70',
+    markBg: 'bg-emerald-200/90 text-emerald-950 decoration-emerald-500',
+    dot: 'bg-emerald-600',
+    text: 'text-emerald-800',
+    pillActive: 'bg-emerald-600 text-white border-emerald-600',
   },
   assumption: {
     label: 'Assumption',
     border: 'border-l-amber-500',
-    bg: 'bg-amber-50/40',
+    bg: 'bg-amber-100/80',
+    markBg: 'bg-amber-200/95 text-amber-950 decoration-amber-500',
     dot: 'bg-amber-500',
-    text: 'text-amber-700',
+    text: 'text-amber-800',
+    pillActive: 'bg-amber-500 text-white border-amber-500',
   },
 };
+
+const FIVE_C_META: Array<{
+  key: keyof Pass1Data['fiveCs'];
+  label: string;
+  accent: string;
+  iconBg: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { key: 'category', label: 'Category', accent: 'border-l-indigo-500', iconBg: 'bg-indigo-100 text-indigo-700', icon: Layers },
+  { key: 'context', label: 'Context', accent: 'border-l-teal-500', iconBg: 'bg-teal-100 text-teal-700', icon: Compass },
+  { key: 'correctness', label: 'Correctness', accent: 'border-l-rose-500', iconBg: 'bg-rose-100 text-rose-700', icon: ShieldCheck },
+  { key: 'contributions', label: 'Contributions', accent: 'border-l-emerald-500', iconBg: 'bg-emerald-100 text-emerald-700', icon: Sparkles },
+  { key: 'clarity', label: 'Clarity', accent: 'border-l-violet-500', iconBg: 'bg-violet-100 text-violet-700', icon: Eye },
+];
+
+/**
+ * Splits a paper text paragraph into normal spans and highlighted <mark> spans
+ * matching the 4-color highlights so it reads like a human-highlighted PDF.
+ */
+function renderHighlightedParagraph(
+  paragraph: string,
+  highlights: PaperHighlight[],
+  filter: HighlightCategory | 'all'
+) {
+  const activeHighlights =
+    filter === 'all' ? highlights : highlights.filter((h) => h.category === filter);
+
+  type Segment = { text: string; highlight?: PaperHighlight };
+  let segments: Segment[] = [{ text: paragraph }];
+
+  for (const hl of activeHighlights) {
+    const snippet = hl.quote.replace(/\.\.\.$/, '').trim();
+    if (snippet.length < 12) continue;
+
+    const nextSegments: Segment[] = [];
+    for (const seg of segments) {
+      if (seg.highlight) {
+        nextSegments.push(seg);
+        continue;
+      }
+      const idx = seg.text.toLowerCase().indexOf(snippet.toLowerCase());
+      if (idx === -1) {
+        nextSegments.push(seg);
+      } else {
+        if (idx > 0) nextSegments.push({ text: seg.text.slice(0, idx) });
+        nextSegments.push({
+          text: seg.text.slice(idx, idx + snippet.length),
+          highlight: hl,
+        });
+        if (idx + snippet.length < seg.text.length) {
+          nextSegments.push({ text: seg.text.slice(idx + snippet.length) });
+        }
+      }
+    }
+    segments = nextSegments;
+  }
+
+  return segments.map((seg, i) => {
+    if (!seg.highlight) return <React.Fragment key={i}>{seg.text}</React.Fragment>;
+    const meta = HIGHLIGHT_META[seg.highlight.category] ?? HIGHLIGHT_META.claim;
+    return (
+      <mark
+        key={i}
+        title={`${meta.label} (${seg.highlight.section})`}
+        className={`rounded-xs px-1 py-0.5 font-normal ${meta.markBg}`}
+      >
+        {seg.text}
+      </mark>
+    );
+  });
+}
 
 export function Pass1View({
   paper,
@@ -79,6 +179,10 @@ export function Pass1View({
 }: Pass1ViewProps) {
   const [step, setStep] = useState<Pass1Step>(1);
   const [hlFilter, setHlFilter] = useState<HighlightCategory | 'all'>('all');
+  const [hlViewMode, setHlViewMode] = useState<'document' | 'list'>('document');
+  const [contextFilter, setContextFilter] = useState<ContextRingFilter>('all');
+  const [familiarity, setFamiliarity] = useState<'familiar' | 'somewhat' | 'new'>('somewhat');
+  const [verifiedCs, setVerifiedCs] = useState<Record<string, boolean>>({});
 
   const updateBgStatus = (id: string, status: BackgroundStatus) => {
     const nextBackground = pass1.background.map((b) =>
@@ -104,10 +208,22 @@ export function Pass1View({
     });
   };
 
+  const toggleVerifyC = (key: string) => {
+    setVerifiedCs((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const filteredHighlights =
     hlFilter === 'all'
       ? pass1.highlights
       : pass1.highlights.filter((h) => h.category === hlFilter);
+
+  const paragraphs = useMemo(
+    () => paper.rawText.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean),
+    [paper.rawText]
+  );
+
+  const markedCount = pass1.background.filter((b) => b.status !== 'unmarked').length;
+  const verifiedCount = Object.values(verifiedCs).filter(Boolean).length;
 
   return (
     <div className="space-y-6">
@@ -127,9 +243,9 @@ export function Pass1View({
           <button
             type="button"
             onClick={onOpenRemarkable}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-300"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-medium text-emerald-900 hover:bg-emerald-100"
           >
-            <Tablet className="h-3.5 w-3.5 text-emerald-700" />
+            <Tablet className="h-3.5 w-3.5" />
             reMarkable PDF
           </button>
           <button
@@ -143,14 +259,18 @@ export function Pass1View({
         </div>
       </div>
 
-      {/* Guided Stepper Bar */}
+      {/* Interactive Stepper Bar */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {PASS1_STEPS.map((s) => {
           const active = step === s.id;
+          const completed =
+            (s.id === 1 && markedCount === pass1.background.length && pass1.background.length > 0) ||
+            (s.id === 4 && verifiedCount === 5);
           return (
             <button
               key={s.id}
               type="button"
+              aria-current={active ? 'step' : undefined}
               onClick={() => setStep(s.id)}
               className={`eink-card rounded-xl border px-4 py-3 text-left transition-all ${
                 active
@@ -158,17 +278,23 @@ export function Pass1View({
                   : 'border-transparent bg-stone-200/45 text-stone-600 hover:bg-stone-200/75'
               }`}
             >
-              <div className="flex items-center gap-2">
-                <span
-                  className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold ${
-                    active ? 'bg-stone-900 text-white' : 'bg-stone-300/80 text-stone-700'
-                  }`}
-                >
-                  {s.id}
-                </span>
-                <span className={`text-sm font-medium ${active ? 'text-stone-900' : 'text-stone-700'}`}>
-                  {s.title}
-                </span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold ${
+                      completed
+                        ? 'bg-emerald-600 text-white'
+                        : active
+                        ? 'bg-stone-900 text-white'
+                        : 'bg-stone-300/80 text-stone-700'
+                    }`}
+                  >
+                    {completed ? <Check className="h-3 w-3" /> : s.id}
+                  </span>
+                  <span className={`text-sm font-medium ${active ? 'text-stone-900' : 'text-stone-700'}`}>
+                    {s.title}
+                  </span>
+                </div>
               </div>
               <p className="mt-1 pl-7 text-xs text-stone-500">{s.short}</p>
             </button>
@@ -180,12 +306,19 @@ export function Pass1View({
       <section className="eink-card rounded-2xl border border-stone-200/80 bg-white p-6 shadow-xs sm:p-8">
         {step === 1 && (
           <div>
-            <h2 className="font-serif text-xl font-semibold text-stone-900">
-              Assumed Background
-            </h2>
-            <p className="mt-1 text-sm text-stone-500">
-              Mark what you already know and what to look up before Pass 2.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-serif text-xl font-semibold text-stone-900">
+                  Assumed Background
+                </h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  Mark each concept so you know what to look up before Pass 2.
+                </p>
+              </div>
+              <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-stone-600">
+                {markedCount} / {pass1.background.length} marked
+              </span>
+            </div>
 
             <div className="mt-6 divide-y divide-stone-100">
               {pass1.background.map((item) => (
@@ -197,7 +330,7 @@ export function Pass1View({
                     <div className="flex items-center gap-2">
                       <h3 className="text-[15px] font-medium text-stone-900">{item.concept}</h3>
                       {item.essential && (
-                        <span className="rounded-md bg-amber-100/80 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">
+                        <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">
                           Key
                         </span>
                       )}
@@ -206,32 +339,44 @@ export function Pass1View({
                     <p className="mt-1 text-xs text-stone-400">{item.source}</p>
                   </div>
 
+                  {/* Color-coded Known / Look up / Skip pills */}
                   <div className="flex shrink-0 gap-1.5">
-                    {(
-                      [
-                        { id: 'known', label: 'Known', icon: CheckCircle2 },
-                        { id: 'lookup', label: 'Look up', icon: AlertCircle },
-                        { id: 'skip', label: 'Skip', icon: SkipForward },
-                      ] as const
-                    ).map((btn) => {
-                      const Icon = btn.icon;
-                      const active = item.status === btn.id;
-                      return (
-                        <button
-                          key={btn.id}
-                          type="button"
-                          onClick={() => updateBgStatus(item.id, btn.id)}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                            active
-                              ? 'border-stone-900 bg-stone-900 text-white'
-                              : 'border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:text-stone-900'
-                          }`}
-                        >
-                          <Icon className="h-3.5 w-3.5" />
-                          {btn.label}
-                        </button>
-                      );
-                    })}
+                    <button
+                      type="button"
+                      onClick={() => updateBgStatus(item.id, 'known')}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                        item.status === 'known'
+                          ? 'border-emerald-600 bg-emerald-600 text-white shadow-xs'
+                          : 'border-stone-200 bg-white text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50'
+                      }`}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Known
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateBgStatus(item.id, 'lookup')}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                        item.status === 'lookup'
+                          ? 'border-amber-500 bg-amber-500 text-white shadow-xs'
+                          : 'border-stone-200 bg-white text-amber-700 hover:border-amber-300 hover:bg-amber-50'
+                      }`}
+                    >
+                      <BookOpen className="h-3.5 w-3.5" />
+                      Look up
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateBgStatus(item.id, 'skip')}
+                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                        item.status === 'skip'
+                          ? 'border-slate-600 bg-slate-600 text-white shadow-xs'
+                          : 'border-stone-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      <SkipForward className="h-3.5 w-3.5" />
+                      Skip
+                    </button>
                   </div>
                 </div>
               ))}
@@ -241,105 +386,177 @@ export function Pass1View({
 
         {step === 2 && (
           <div>
-            <h2 className="font-serif text-xl font-semibold text-stone-900">
-              Place in Context
-            </h2>
-            <p className="mt-1 text-sm text-stone-500">
-              How this paper connects to your library and the wider field.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-xl font-semibold text-stone-900">
+                  Place in Context
+                </h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  Click a ring below to filter how this paper connects to your library and the field.
+                </p>
+              </div>
 
-            {/* Clean Two-Ring Diagram */}
-            <div className="mt-6 flex justify-center rounded-xl bg-[#F8F7F4] p-4">
+              {/* Interactive familiarity check */}
+              <div className="flex items-center gap-1 rounded-xl bg-stone-100 p-1 text-xs">
+                <span className="px-2 text-stone-500">Know this area?</span>
+                {(
+                  [
+                    { id: 'familiar', label: 'Yes' },
+                    { id: 'somewhat', label: 'Partly' },
+                    { id: 'new', label: 'New to me' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setFamiliarity(opt.id)}
+                    className={`rounded-lg px-2.5 py-1 font-medium transition-colors ${
+                      familiarity === opt.id
+                        ? 'bg-white text-stone-900 shadow-xs'
+                        : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Interactive Ring Filter Buttons + Diagram */}
+            <div className="mt-5 flex flex-col items-center gap-4 rounded-xl bg-[#F8F7F4] p-5">
               <svg
-                viewBox="0 0 420 170"
+                viewBox="0 0 420 165"
                 className="h-36 w-full max-w-md"
                 role="img"
                 aria-label="Two-Ring Context Diagram"
               >
                 <ellipse
                   cx="210"
-                  cy="85"
+                  cy="82"
                   rx="190"
-                  ry="74"
-                  fill="none"
-                  stroke="#D6D3CD"
-                  strokeWidth="1.5"
-                  strokeDasharray="4 4"
+                  ry="72"
+                  fill={contextFilter === 'reference' || contextFilter === 'citing' ? '#EFF6FF' : 'none'}
+                  stroke={contextFilter === 'reference' || contextFilter === 'citing' ? '#3B82F6' : '#CBD5E1'}
+                  strokeWidth="2"
+                  strokeDasharray="5 4"
+                  className="cursor-pointer"
+                  onClick={() => setContextFilter(contextFilter === 'reference' ? 'citing' : 'reference')}
                 />
-                <text x="210" y="24" textAnchor="middle" className="fill-stone-400 text-[10px] font-medium">
-                  The Field · {pass1.outerRingReferences.length} refs · {pass1.outerRingCitedBy.length} citing
+                <text x="210" y="23" textAnchor="middle" className="fill-stone-500 text-[10px] font-semibold">
+                  Outer Ring · Field ({pass1.outerRingReferences.length} refs · {pass1.outerRingCitedBy.length} citing)
                 </text>
                 <ellipse
                   cx="210"
-                  cy="85"
+                  cy="82"
                   rx="116"
-                  ry="46"
-                  fill="#F0FDF4"
-                  stroke="#86EFAC"
-                  strokeWidth="1.5"
+                  ry="45"
+                  fill={contextFilter === 'inner' ? '#DCFCE7' : '#F0FDF4'}
+                  stroke={contextFilter === 'inner' ? '#059669' : '#6EE7B7'}
+                  strokeWidth="2"
+                  className="cursor-pointer"
+                  onClick={() => setContextFilter(contextFilter === 'inner' ? 'all' : 'inner')}
                 />
-                <text x="210" y="53" textAnchor="middle" className="fill-emerald-800 text-[10px] font-medium">
-                  Your Library ({pass1.innerRing.length})
+                <text x="210" y="52" textAnchor="middle" className="fill-emerald-800 text-[10px] font-semibold">
+                  Inner Ring · Your Library ({pass1.innerRing.length})
                 </text>
-                <rect x="150" y="69" width="120" height="32" rx="16" fill="#1F1E1C" />
-                <text x="210" y="89" textAnchor="middle" className="fill-white text-[11px] font-medium">
+                <rect
+                  x="150"
+                  y="66"
+                  width="120"
+                  height="32"
+                  rx="16"
+                  fill="#1F1E1C"
+                  className="cursor-pointer"
+                  onClick={() => setContextFilter('all')}
+                />
+                <text x="210" y="86" textAnchor="middle" className="pointer-events-none fill-white text-[11px] font-medium">
                   This Paper
                 </text>
               </svg>
+
+              <div className="flex flex-wrap justify-center gap-1.5">
+                {(
+                  [
+                    { id: 'all', label: 'All Rings' },
+                    { id: 'inner', label: `Your Library (${pass1.innerRing.length})` },
+                    { id: 'reference', label: `References (${pass1.outerRingReferences.length})` },
+                    { id: 'citing', label: `Cited By (${pass1.outerRingCitedBy.length})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setContextFilter(tab.id)}
+                    className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${
+                      contextFilter === tab.id
+                        ? 'bg-stone-900 text-white'
+                        : 'bg-white text-stone-600 hover:text-stone-900'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-3">
-              <div>
-                <h3 className="text-xs font-semibold tracking-wide text-emerald-800 uppercase">
-                  In Your Library
-                </h3>
-                <ul className="mt-3 space-y-2.5 text-sm">
-                  {pass1.innerRing.length === 0 ? (
-                    <li className="text-stone-400">No linked papers in your library yet.</li>
-                  ) : (
-                    pass1.innerRing.map((p) => (
-                      <li key={p.id} className="rounded-xl bg-emerald-50/50 p-3">
+              {(contextFilter === 'all' || contextFilter === 'inner') && (
+                <div className={contextFilter === 'inner' ? 'md:col-span-3' : ''}>
+                  <h3 className="text-xs font-semibold tracking-wide text-emerald-700 uppercase">
+                    In Your Library
+                  </h3>
+                  <ul className="mt-3 space-y-2.5 text-sm">
+                    {pass1.innerRing.length === 0 ? (
+                      <li className="text-stone-400">No linked papers in your library yet.</li>
+                    ) : (
+                      pass1.innerRing.map((p) => (
+                        <li key={p.id} className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 p-3.5">
+                          <p className="font-medium text-stone-900">
+                            {p.title} ({p.year})
+                          </p>
+                          <p className="mt-1 text-xs leading-relaxed text-stone-600">{p.relation}</p>
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                </div>
+              )}
+
+              {(contextFilter === 'all' || contextFilter === 'reference') && (
+                <div className={contextFilter === 'reference' ? 'md:col-span-3' : ''}>
+                  <h3 className="text-xs font-semibold tracking-wide text-blue-700 uppercase">
+                    Key References
+                  </h3>
+                  <ul className="mt-3 space-y-2.5 text-sm">
+                    {pass1.outerRingReferences.map((p) => (
+                      <li key={p.id} className="rounded-xl border border-blue-100 bg-blue-50/40 p-3.5">
                         <p className="font-medium text-stone-900">
                           {p.title} ({p.year})
                         </p>
                         <p className="mt-1 text-xs leading-relaxed text-stone-600">{p.relation}</p>
                       </li>
-                    ))
-                  )}
-                </ul>
-              </div>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
-              <div>
-                <h3 className="text-xs font-semibold tracking-wide text-stone-500 uppercase">
-                  Key References
-                </h3>
-                <ul className="mt-3 space-y-2.5 text-sm">
-                  {pass1.outerRingReferences.map((p) => (
-                    <li key={p.id} className="rounded-xl bg-[#F8F7F4] p-3">
-                      <p className="font-medium text-stone-900">
-                        {p.title} ({p.year})
-                      </p>
-                      <p className="mt-1 text-xs leading-relaxed text-stone-600">{p.relation}</p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div>
-                <h3 className="text-xs font-semibold tracking-wide text-stone-500 uppercase">
-                  Cited By
-                </h3>
-                <ul className="mt-3 space-y-2.5 text-sm">
-                  {pass1.outerRingCitedBy.map((p) => (
-                    <li key={p.id} className="rounded-xl bg-[#F8F7F4] p-3">
-                      <p className="font-medium text-stone-900">
-                        {p.title} ({p.year})
-                      </p>
-                      <p className="mt-1 text-xs leading-relaxed text-stone-600">{p.relation}</p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              {(contextFilter === 'all' || contextFilter === 'citing') && (
+                <div className={contextFilter === 'citing' ? 'md:col-span-3' : ''}>
+                  <h3 className="text-xs font-semibold tracking-wide text-amber-700 uppercase">
+                    Cited By
+                  </h3>
+                  <ul className="mt-3 space-y-2.5 text-sm">
+                    {pass1.outerRingCitedBy.map((p) => (
+                      <li key={p.id} className="rounded-xl border border-amber-100 bg-amber-50/40 p-3.5">
+                        <p className="font-medium text-stone-900">
+                          {p.title} ({p.year})
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed text-stone-600">{p.relation}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
 
             {(pass1.keyAuthors.length > 0 || pass1.topVenues.length > 0) && (
@@ -369,107 +586,196 @@ export function Pass1View({
                   4-Color Verbatim Highlights
                 </h2>
                 <p className="mt-1 text-sm text-stone-500">
-                  Quoted directly from the paper with section locations.
+                  Read the paper with inline 4-color highlights or view extracted quotes.
                 </p>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
+              {/* Document vs List View Switcher */}
+              <div className="flex items-center gap-1 rounded-xl bg-stone-100 p-1 text-xs">
                 <button
                   type="button"
-                  onClick={() => setHlFilter('all')}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                    hlFilter === 'all'
-                      ? 'bg-stone-900 text-white'
-                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                  onClick={() => setHlViewMode('document')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium ${
+                    hlViewMode === 'document'
+                      ? 'bg-white text-stone-900 shadow-xs'
+                      : 'text-stone-600 hover:text-stone-900'
                   }`}
                 >
-                  All ({pass1.highlights.length})
+                  <FileText className="h-3.5 w-3.5" />
+                  Highlighted Paper
                 </button>
-                {(Object.keys(HIGHLIGHT_META) as HighlightCategory[]).map((cat) => (
+                <button
+                  type="button"
+                  onClick={() => setHlViewMode('list')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium ${
+                    hlViewMode === 'list'
+                      ? 'bg-white text-stone-900 shadow-xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  <List className="h-3.5 w-3.5" />
+                  Quote List ({pass1.highlights.length})
+                </button>
+              </div>
+            </div>
+
+            {/* Vivid 4-Color Filter Bar */}
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setHlFilter('all')}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                  hlFilter === 'all'
+                    ? 'border-stone-900 bg-stone-900 text-white'
+                    : 'border-stone-200 bg-white text-stone-600 hover:border-stone-300'
+                }`}
+              >
+                All Colors ({pass1.highlights.length})
+              </button>
+              {(Object.keys(HIGHLIGHT_META) as HighlightCategory[]).map((cat) => {
+                const meta = HIGHLIGHT_META[cat];
+                const active = hlFilter === cat;
+                return (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => setHlFilter(cat)}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
-                      hlFilter === cat
-                        ? 'bg-stone-900 text-white'
-                        : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      active
+                        ? meta.pillActive
+                        : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
                     }`}
                   >
-                    <span className={`h-2 w-2 rounded-full ${HIGHLIGHT_META[cat].dot}`} />
-                    {HIGHLIGHT_META[cat].label}
+                    <span className={`h-2.5 w-2.5 rounded-full ${active ? 'bg-white' : meta.dot}`} />
+                    {meta.label}
                   </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-6 space-y-3">
-              {filteredHighlights.map((hl) => {
-                const meta = HIGHLIGHT_META[hl.category] ?? HIGHLIGHT_META.claim;
-                return (
-                  <blockquote
-                    key={hl.id}
-                    className={`rounded-xl border border-stone-200/70 border-l-4 p-5 ${meta.border} ${meta.bg}`}
-                  >
-                    <div className="flex items-center justify-between text-xs">
-                      <span className={`font-semibold ${meta.text}`}>{meta.label}</span>
-                      <span className="font-mono text-stone-500">{hl.section}</span>
-                    </div>
-                    <p className="mt-2 font-serif text-[15px] leading-relaxed text-stone-900">
-                      &ldquo;{hl.quote}&rdquo;
-                    </p>
-                  </blockquote>
                 );
               })}
             </div>
+
+            {hlViewMode === 'document' ? (
+              <div className="mt-6 rounded-xl border border-stone-200 bg-[#FFFEFC] p-6 shadow-inner sm:p-8">
+                <div className="mx-auto max-w-3xl space-y-4 font-serif text-[15.5px] leading-8 text-stone-800">
+                  {paragraphs.map((para, idx) => {
+                    const isHeading = /^(Abstract|Section\s+\d)/i.test(para);
+                    if (isHeading) {
+                      const [firstLine, ...rest] = para.split('\n');
+                      return (
+                        <div key={idx} className="space-y-1.5 pt-2 first:pt-0">
+                          <h3 className="font-sans text-sm font-semibold tracking-wide text-stone-900">
+                            {firstLine}
+                          </h3>
+                          {rest.length > 0 && (
+                            <p>{renderHighlightedParagraph(rest.join(' '), pass1.highlights, hlFilter)}</p>
+                          )}
+                        </div>
+                      );
+                    }
+                    return (
+                      <p key={idx}>{renderHighlightedParagraph(para, pass1.highlights, hlFilter)}</p>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="mt-6 space-y-3">
+                {filteredHighlights.map((hl) => {
+                  const meta = HIGHLIGHT_META[hl.category] ?? HIGHLIGHT_META.claim;
+                  return (
+                    <blockquote
+                      key={hl.id}
+                      className={`rounded-xl border border-stone-200/80 border-l-4 p-5 ${meta.border} ${meta.bg}`}
+                    >
+                      <div className="flex items-center justify-between text-xs">
+                        <span className={`font-semibold ${meta.text}`}>{meta.label}</span>
+                        <span className="font-mono font-medium text-stone-600">{hl.section}</span>
+                      </div>
+                      <p className="mt-2 font-serif text-[15px] leading-relaxed text-stone-900">
+                        &ldquo;{hl.quote}&rdquo;
+                      </p>
+                    </blockquote>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
         {step === 4 && (
           <div>
-            <h2 className="font-serif text-xl font-semibold text-stone-900">
-              Five Cs &amp; Decision
-            </h2>
-            <p className="mt-1 text-sm text-stone-500">
-              Edit any line, then decide whether to stop here or continue to Pass 2.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-serif text-xl font-semibold text-stone-900">
+                  Five Cs &amp; Decision
+                </h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  Check each of the Five Cs, edit if needed, then decide whether to stop or continue.
+                </p>
+              </div>
+              <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-stone-600">
+                {verifiedCount} / 5 checked
+              </span>
+            </div>
 
             <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-              {(
-                [
-                  ['category', 'Category'],
-                  ['context', 'Context'],
-                  ['correctness', 'Correctness'],
-                  ['contributions', 'Contributions'],
-                  ['clarity', 'Clarity'],
-                ] as const
-              ).map(([key, label]) => (
-                <div key={key} className="rounded-xl bg-[#F8F7F4] p-4">
-                  <label className="block text-xs font-semibold tracking-wide text-stone-500 uppercase">
-                    {label}
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={pass1.fiveCs[key]}
-                    onChange={(e) => updateFiveC(key, e.target.value)}
-                    className="mt-2 w-full resize-none rounded-lg border border-stone-200 bg-white p-2.5 text-sm leading-relaxed text-stone-800 focus:border-stone-900 focus:outline-none"
-                  />
-                </div>
-              ))}
+              {FIVE_C_META.map(({ key, label, accent, iconBg, icon: Icon }) => {
+                const isChecked = !!verifiedCs[key];
+                return (
+                  <div
+                    key={key}
+                    className={`rounded-xl border border-stone-200/80 border-l-4 p-4 transition-colors ${accent} ${
+                      isChecked ? 'bg-emerald-50/30' : 'bg-[#F8F7F4]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className={`flex h-6 w-6 items-center justify-center rounded-md ${iconBg}`}>
+                          <Icon className="h-3.5 w-3.5" />
+                        </span>
+                        <label
+                          htmlFor={`fivec-${key}`}
+                          className="text-xs font-semibold tracking-wide text-stone-700 uppercase"
+                        >
+                          {label}
+                        </label>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => toggleVerifyC(key)}
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                          isChecked
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-white text-stone-500 hover:text-stone-800'
+                        }`}
+                      >
+                        <Check className="h-3 w-3" />
+                        {isChecked ? 'Checked' : 'Check'}
+                      </button>
+                    </div>
+                    <textarea
+                      id={`fivec-${key}`}
+                      rows={3}
+                      value={pass1.fiveCs[key]}
+                      onChange={(e) => updateFiveC(key, e.target.value)}
+                      className="mt-2.5 w-full resize-none rounded-lg border border-stone-200 bg-white p-2.5 text-sm leading-relaxed text-stone-800 focus:border-stone-900 focus:outline-none"
+                    />
+                  </div>
+                );
+              })}
 
               <div className="rounded-xl border border-stone-200 bg-white p-4">
                 <h3 className="text-xs font-semibold tracking-wide text-stone-500 uppercase">
                   Pass 2 Reading Plan
                 </h3>
-                <ul className="mt-2.5 space-y-2 text-sm text-stone-700">
+                <ul className="mt-3 space-y-2 text-sm text-stone-700">
                   {pass1.readingPlan.questions.map((q, idx) => (
                     <li key={idx}>
                       <span className="font-mono text-xs font-semibold text-stone-400">Q:</span> {q}
                     </li>
                   ))}
                   {pass1.readingPlan.lookups.map((l, idx) => (
-                    <li key={`l-${idx}`} className="text-stone-600">
-                      <span className="font-mono text-xs font-semibold text-amber-700">Look up:</span>{' '}
+                    <li key={`l-${idx}`} className="text-amber-900">
+                      <span className="font-mono text-xs font-semibold text-amber-600">Look up:</span>{' '}
                       {l}
                     </li>
                   ))}

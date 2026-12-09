@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            'Pass 2 Guardrail: Confirm you have read this section first ("I\'ve read §X"). Per Keshav & Ganjali (2026), AI must not summarize or discuss a section before you read it.',
+            'Pass 2 Guardrail: Confirm you have read this section first ("I\'ve read Sec. X"). Per Keshav & Ganjali (2026), AI must not summarize or discuss a section before you read it.',
         },
         { status: 400 }
       );
@@ -174,7 +174,7 @@ function handleDemoAction(body: AgentRequestBody) {
           verdict: 'right',
           quote:
             'Dot-product attention is much faster and more space-efficient in practice, since it can be implemented using highly optimized matrix multiplication code.',
-          location: '§3.2.1, quoted',
+          location: 'Sec. 3.2.1, quoted',
         });
       }
 

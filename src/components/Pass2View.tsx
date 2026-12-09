@@ -11,6 +11,9 @@ import {
   CheckCircle2,
   Loader2,
   Download,
+  Eye,
+  EyeOff,
+  BookOpen,
 } from 'lucide-react';
 import {
   PaperDocument,
@@ -31,8 +34,8 @@ interface Pass2ViewProps {
 type Pass2Step = 1 | 2 | 3;
 
 const PASS2_STEPS: Array<{ id: Pass2Step; title: string; short: string }> = [
-  { id: 1, title: 'Dialogue', short: 'Read first, then Q&A' },
-  { id: 2, title: 'Compare', short: 'Agrees or contradicts' },
+  { id: 1, title: 'Dialogue', short: 'Read section, then Q&A' },
+  { id: 2, title: 'Compare', short: 'Auto-compared by AI' },
   { id: 3, title: 'Summary', short: 'Fact-check your notes' },
 ];
 
@@ -48,6 +51,7 @@ export function Pass2View({
   const [selectedSectionId, setSelectedSectionId] = useState<string>(
     pass2.activeSectionId || paper.sections[1]?.id || paper.sections[0]?.id || 'sec-1'
   );
+  const [peekText, setPeekText] = useState(false);
   const [answerInput, setAnswerInput] = useState('');
   const [loadingQA, setLoadingQA] = useState(false);
   const [loadingSummary, setLoadingSummary] = useState(false);
@@ -63,10 +67,16 @@ export function Pass2View({
     QUESTION_LADDER.length - 1
   );
 
+  const handleSelectSection = (id: string) => {
+    setSelectedSectionId(id);
+    setPeekText(false);
+  };
+
   const handleConfirmSectionRead = async () => {
     if (!activeSection) return;
     setError(null);
     setLoadingQA(true);
+    setPeekText(false);
     try {
       const nextSectionsRead = Array.from(new Set([...pass2.sectionsRead, activeSection.id]));
       const res = await fetch('/api/agent', {
@@ -103,7 +113,7 @@ export function Pass2View({
         ],
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start Socratic question');
+      setError(err instanceof Error ? err.message : 'Failed to start question');
     } finally {
       setLoadingQA(false);
     }
@@ -204,7 +214,7 @@ export function Pass2View({
             Pass 2 · Dialogue
           </h1>
           <p className="mt-1 text-sm text-stone-500">
-            Read each section first, then test your understanding. No summaries beforehand.
+            Read each section right here, hide the text, then test your understanding.
           </p>
         </div>
         <button
@@ -225,6 +235,7 @@ export function Pass2View({
             <button
               key={s.id}
               type="button"
+              aria-current={active ? 'step' : undefined}
               onClick={() => setStep(s.id)}
               className={`eink-card rounded-xl border px-4 py-3 text-left transition-all ${
                 active
@@ -273,7 +284,7 @@ export function Pass2View({
                     <button
                       key={sec.id}
                       type="button"
-                      onClick={() => setSelectedSectionId(sec.id)}
+                      onClick={() => handleSelectSection(sec.id)}
                       className={`flex w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left text-sm transition-colors ${
                         selected
                           ? 'bg-stone-900 text-white'
@@ -315,55 +326,79 @@ export function Pass2View({
               </div>
             </aside>
 
-            {/* Reading Room / Dialogue */}
+            {/* Reading Room -> Hides Text -> Socratic Dialogue */}
             <div className="flex flex-col lg:col-span-8">
-              <div className="flex items-center justify-between border-b border-stone-100 pb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-4">
                 <div>
                   <span className="font-mono text-xs text-stone-400">{activeSection?.label}</span>
                   <h2 className="font-serif text-xl font-semibold text-stone-900">
                     {activeSection?.title}
                   </h2>
                 </div>
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-                    isUnlocked
-                      ? 'bg-emerald-50 text-emerald-800'
-                      : 'bg-stone-100 text-stone-600'
-                  }`}
-                >
-                  {isUnlocked ? <Unlock className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
-                  {isUnlocked ? 'Unlocked' : 'Locked'}
-                </span>
+                <div className="flex items-center gap-2">
+                  {isUnlocked && (
+                    <button
+                      type="button"
+                      onClick={() => setPeekText((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-100"
+                    >
+                      {peekText ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      {peekText ? 'Hide text' : 'Peek text'}
+                    </button>
+                  )}
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
+                      isUnlocked
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : 'bg-amber-50 text-amber-900'
+                    }`}
+                  >
+                    {isUnlocked ? <Unlock className="h-3 w-3" /> : <BookOpen className="h-3 w-3" />}
+                    {isUnlocked ? 'Q&A Active' : 'Read First'}
+                  </span>
+                </div>
               </div>
 
               {!isUnlocked ? (
-                <div className="flex flex-1 flex-col items-center justify-center py-14 text-center">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-full bg-stone-100 text-stone-700">
-                    <Lock className="h-5 w-5" />
+                <div className="mt-5 flex flex-1 flex-col justify-between gap-6">
+                  {/* Inline Section Reader */}
+                  <div className="rounded-xl border border-stone-200 bg-[#FFFEFC] p-6">
+                    <p className="font-mono text-[11px] font-medium text-stone-400 uppercase">
+                      Reading Pane · {activeSection?.label}
+                    </p>
+                    <p className="mt-3 font-serif text-[16px] leading-8 text-stone-800">
+                      {activeSection?.excerpt}
+                    </p>
                   </div>
-                  <h3 className="mt-4 font-serif text-lg font-semibold text-stone-900">
-                    Read {activeSection?.label} first
-                  </h3>
-                  <p className="mt-2 max-w-sm text-sm leading-relaxed text-stone-500">
-                    Finish reading this section in your PDF or on reMarkable, then unlock one question to test yourself.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleConfirmSectionRead}
-                    disabled={loadingQA}
-                    className="mt-6 inline-flex items-center gap-2 rounded-xl bg-stone-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-60"
-                  >
-                    {loadingQA ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                    )}
-                    I&apos;ve read {activeSection?.label} — Ask Me a Question
-                  </button>
+
+                  <div className="flex flex-col items-center justify-between gap-3 rounded-xl bg-[#F8F7F4] p-4 sm:flex-row">
+                    <p className="text-xs text-stone-600">
+                      Finished reading? We&apos;ll hide this text and ask one question to test your recall.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleConfirmSectionRead}
+                      disabled={loadingQA}
+                      className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-stone-900 px-4 py-2.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-60"
+                    >
+                      {loadingQA ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                      )}
+                      I&apos;ve read {activeSection?.label} — Hide Text &amp; Ask Question
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <>
-                  <div className="mt-4 flex-1 space-y-4 overflow-y-auto pr-1" style={{ maxHeight: 400 }}>
+                  {peekText && (
+                    <div className="mt-4 rounded-xl border border-stone-200 bg-[#FFFEFC] p-4 font-serif text-sm leading-7 text-stone-700">
+                      {activeSection?.excerpt}
+                    </div>
+                  )}
+
+                  <div className="mt-4 flex-1 space-y-4 overflow-y-auto pr-1" style={{ maxHeight: 380 }}>
                     {sectionMessages.map((msg) => (
                       <div
                         key={msg.id}
@@ -399,7 +434,7 @@ export function Pass2View({
                       type="text"
                       value={answerInput}
                       onChange={(e) => setAnswerInput(e.target.value)}
-                      placeholder="Write your answer or ask a question..."
+                      placeholder="Write your answer or ask your own question..."
                       className="flex-1 rounded-xl border border-stone-200 px-4 py-2.5 text-sm text-stone-900 focus:border-stone-900 focus:outline-none"
                     />
                     <button
@@ -423,15 +458,15 @@ export function Pass2View({
               Compare with Related Papers
             </h2>
             <p className="mt-1 text-sm text-stone-500">
-              Both sides are quoted so you can check whether this paper agrees, extends, or contradicts.
+              AI automatically pulls the related papers found in Pass 1 and quotes both sides—you don&apos;t need to upload them.
             </p>
 
             <div className="mt-6 space-y-4">
               {pass2.connections.map((conn) => (
-                <div key={conn.id} className="rounded-xl bg-[#F8F7F4] p-5">
+                <div key={conn.id} className="rounded-xl border border-stone-200/70 bg-[#F8F7F4] p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-[15px] font-semibold text-stone-900">{conn.paperTitle}</h3>
-                    <span className="rounded-md bg-white px-2.5 py-0.5 text-xs font-medium text-stone-700 capitalize">
+                    <span className="rounded-md bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-900 capitalize">
                       {conn.relation.replace(/_/g, ' ')}
                     </span>
                   </div>

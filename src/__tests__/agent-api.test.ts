@@ -81,7 +81,7 @@ describe('/api/agent POST handler (Demo Mode & Guardrails)', () => {
     const rightData = await rightRes.json();
     expect(rightData.verdict).toBe('right');
     expect(rightData.quote).toContain('softmax');
-    expect(rightData.location).toContain('§3.2.1');
+    expect(rightData.location).toContain('Sec. 3.2.1');
 
     // Partial answer
     const partialRes = await POST(

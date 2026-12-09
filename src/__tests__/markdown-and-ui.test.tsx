@@ -162,15 +162,15 @@ describe('PaperPassWorkspace UI integration', () => {
 
     render(<PaperPassWorkspace />);
 
-    // Switch to Pass 2 and verify non-spoiling lock is active
+    // Switch to Pass 2 and verify inline Reading Pane is shown before unlocking Q&A
     const nav = screen.getByRole('navigation', { name: /Three-pass workflow/i });
     fireEvent.click(within(nav).getByRole('button', { name: /Pass 2/i }));
-    expect(screen.getByText(/Read §3\.2\.1 first/i)).toBeInTheDocument();
-    expect(screen.getByText(/^Locked$/i)).toBeInTheDocument();
+    expect(screen.getByText(/Reading Pane · Sec\. 3\.2\.1/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Read First$/i)).toBeInTheDocument();
 
-    // Confirm reading §3.2.1 unlocks Socratic dialogue
+    // Confirm reading Sec. 3.2.1 hides reading pane and unlocks Socratic dialogue
     const confirmBtn = screen.getByRole('button', {
-      name: /I've read §3\.2\.1 — Ask Me a Question/i,
+      name: /I've read Sec\. 3\.2\.1 — Hide Text & Ask Question/i,
     });
     fireEvent.click(confirmBtn);
 
@@ -179,8 +179,8 @@ describe('PaperPassWorkspace UI integration', () => {
         screen.getByText(/Why are the dot products divided by √d_k in scaled dot-product attention\?/i)
       ).toBeInTheDocument();
     });
-    expect(screen.queryByText(/Read §3\.2\.1 first/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/^Unlocked$/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Reading Pane · Sec\. 3\.2\.1/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/^Q&A Active$/i)).toBeInTheDocument();
 
     // Step 1 -> Step 2: Compare
     fireEvent.click(screen.getByRole('button', { name: /Next: Compare/i }));
@@ -207,9 +207,11 @@ describe('PaperPassWorkspace UI integration', () => {
     const nav = screen.getByRole('navigation', { name: /Three-pass workflow/i });
     fireEvent.click(within(nav).getByRole('button', { name: /Pass 3/i }));
 
-    // Step 1: Rebuild & Diff
+    // Step 1: Rebuild & Diff + GitHub Repo Link mode
     expect(screen.getByRole('heading', { name: /Your Reconstruction/i })).toBeInTheDocument();
     expect(screen.getByText(/Hint Only \(No Spoilers\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /GitHub Repo Link/i }));
+    expect(screen.getByPlaceholderText(/github\.com\/your-name/i)).toBeInTheDocument();
 
     // Step 1 -> Step 2: Insights & Links
     fireEvent.click(screen.getByRole('button', { name: /Next: Insights & Links/i }));
