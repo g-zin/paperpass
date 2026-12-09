@@ -12,7 +12,7 @@ import {
   buildTriagePrompt,
 } from '@/lib/prompts';
 import { normalizeAndValidatePaperUrl } from '@/app/api/ingest/route';
-import { ProviderConfig } from '@/lib/types';
+import { DEFAULT_MODELS, MODEL_PRESETS, ProviderConfig } from '@/lib/types';
 
 describe('parseModelJson', () => {
   it('parses raw JSON cleanly', () => {
@@ -87,6 +87,29 @@ describe('callBYOKModel error handling', () => {
     expect((calledInit?.headers as Record<string, string>)['x-goog-api-key']).toBe(
       'test-secret-gemini-key'
     );
+    fetchMock.mockRestore();
+  });
+
+  it('omits temperature when calling OpenAI o-series reasoning models like o3-mini', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"ok": true}' } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const result = await callBYOKModel(
+      { provider: 'openai', apiKey: 'sk-test-o3', model: 'o3-mini' },
+      'test prompt'
+    );
+
+    expect(result.raw).toBe('{"ok": true}');
+    const [, calledInit] = fetchMock.mock.calls[0];
+    const sentBody = JSON.parse(String(calledInit?.body)) as Record<string, unknown>;
+    expect(sentBody.model).toBe('o3-mini');
+    expect(sentBody).not.toHaveProperty('temperature');
     fetchMock.mockRestore();
   });
 });
@@ -166,5 +189,47 @@ describe('normalizeAndValidatePaperUrl (SSRF protection & arXiv normalization)',
     for (const url of blockedUrls) {
       expect(() => normalizeAndValidatePaperUrl(url), `Expected ${url} to be blocked`).toThrow();
     }
+  });
+});
+
+describe('MODEL_PRESETS and upgraded DEFAULT_MODELS', () => {
+  it('defaults each provider to its flagship deep research model', () => {
+    expect(DEFAULT_MODELS).toEqual({
+      gemini: 'gemini-2.5-pro',
+      openai: 'gpt-4o',
+      anthropic: 'claude-sonnet-4-5',
+    });
+  });
+
+  it('defines deep and fast model presets for Gemini, OpenAI, and Anthropic', () => {
+    expect(MODEL_PRESETS.gemini.map((p) => p.id)).toEqual(['gemini-2.5-pro', 'gemini-2.5-flash']);
+    expect(MODEL_PRESETS.openai.map((p) => p.id)).toEqual(['gpt-4o', 'o3-mini', 'gpt-4o-mini']);
+    expect(MODEL_PRESETS.anthropic.map((p) => p.id)).toEqual([
+      'claude-sonnet-4-5',
+      'claude-opus-4-1',
+      'claude-3-5-haiku-latest',
+    ]);
+
+    for (const provider of ['gemini', 'openai', 'anthropic'] as const) {
+      const presets = MODEL_PRESETS[provider];
+      expect(presets.some((p) => p.id === DEFAULT_MODELS[provider])).toBe(true);
+      expect(presets.some((p) => p.tier === 'deep')).toBe(true);
+      expect(presets.some((p) => p.tier === 'fast')).toBe(true);
+    }
+  });
+
+  it('uses upgraded DEFAULT_MODELS when config.model is omitted', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: '{"ok": true}' }] } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    await callBYOKModel({ provider: 'gemini', apiKey: 'test-key', model: '' }, 'prompt');
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/models/gemini-2.5-pro:generateContent');
+    fetchMock.mockRestore();
   });
 });

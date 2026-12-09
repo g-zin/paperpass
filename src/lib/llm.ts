@@ -76,6 +76,7 @@ export async function callBYOKModel(
   }
 
   if (config.provider === 'openai') {
+    const isReasoningModel = /^o\d/i.test(model);
     const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -84,7 +85,7 @@ export async function callBYOKModel(
       },
       body: JSON.stringify({
         model,
-        temperature: 0.2,
+        ...(isReasoningModel ? {} : { temperature: 0.2 }),
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: systemPrompt },

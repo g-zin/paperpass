@@ -197,10 +197,33 @@ export interface LibraryEntry {
   fiveCsSummary: string;
 }
 
+export interface ModelPreset {
+  id: string;
+  label: string;
+  tier: 'deep' | 'fast';
+}
+
+export const MODEL_PRESETS: Record<Exclude<AIProvider, 'demo'>, ModelPreset[]> = {
+  gemini: [
+    { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Deep Research)', tier: 'deep' },
+    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Fast)', tier: 'fast' },
+  ],
+  openai: [
+    { id: 'gpt-4o', label: 'GPT-4o (Deep Research)', tier: 'deep' },
+    { id: 'o3-mini', label: 'o3-mini (Reasoning)', tier: 'deep' },
+    { id: 'gpt-4o-mini', label: 'GPT-4o mini (Fast)', tier: 'fast' },
+  ],
+  anthropic: [
+    { id: 'claude-sonnet-4-5', label: 'Claude Sonnet 4.5 (Deep Research)', tier: 'deep' },
+    { id: 'claude-opus-4-1', label: 'Claude Opus 4.1 (Max Reasoning)', tier: 'deep' },
+    { id: 'claude-3-5-haiku-latest', label: 'Claude 3.5 Haiku (Fast)', tier: 'fast' },
+  ],
+};
+
 export const DEFAULT_MODELS: Record<Exclude<AIProvider, 'demo'>, string> = {
-  gemini: 'gemini-2.5-flash',
-  openai: 'gpt-4o-mini',
-  anthropic: 'claude-3-5-sonnet-latest',
+  gemini: 'gemini-2.5-pro',
+  openai: 'gpt-4o',
+  anthropic: 'claude-sonnet-4-5',
 };
 
 export const QUESTION_LADDER = [

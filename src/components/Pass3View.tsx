@@ -2,12 +2,7 @@
 
 import React, { useState } from 'react';
 import {
-  Hammer,
   Lightbulb,
-  Gem,
-  Link2,
-  HelpCircle,
-  Share2,
   Check,
   X,
   Plus,
@@ -16,6 +11,8 @@ import {
   Download,
   Loader2,
   Save,
+  ArrowRight,
+  ArrowLeft,
 } from 'lucide-react';
 import { PaperDocument, Pass3Data, ProviderConfig } from '@/lib/types';
 
@@ -29,6 +26,14 @@ interface Pass3ViewProps {
   savedNotice: boolean;
 }
 
+type Pass3Step = 1 | 2 | 3;
+
+const PASS3_STEPS: Array<{ id: Pass3Step; title: string; short: string }> = [
+  { id: 1, title: 'Rebuild & Diff', short: 'Reconstruct & find gaps' },
+  { id: 2, title: 'Insights & Links', short: 'Nuggets & open problems' },
+  { id: 3, title: 'Handout', short: 'Share & save to library' },
+];
+
 export function Pass3View({
   paper,
   pass3,
@@ -38,6 +43,7 @@ export function Pass3View({
   onExportNuggetsMarkdown,
   savedNotice,
 }: Pass3ViewProps) {
+  const [step, setStep] = useState<Pass3Step>(1);
   const [hintQuery, setHintQuery] = useState('');
   const [loadingHint, setLoadingHint] = useState(false);
   const [loadingDiff, setLoadingDiff] = useState(false);
@@ -121,9 +127,9 @@ export function Pass3View({
         {
           id: `nug-${Date.now()}`,
           title: newNuggetTitle.trim(),
-          quote: newNuggetQuote.trim() || 'Reader observation from Pass 3 rebuild.',
+          quote: newNuggetQuote.trim() || 'Reader note from Pass 3.',
           sourceRef: `[[${paper.title}]]`,
-          synthesis: 'Added by reader during Pass 3.',
+          synthesis: 'Added by reader.',
           status: 'kept',
         },
       ],
@@ -141,418 +147,453 @@ export function Pass3View({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <section className="eink-card rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <span className="rounded-full bg-stone-900 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-              PASS 3 · DIVERGE (VIRTUAL RE-IMPLEMENTATION &amp; ONTOLOGY)
-            </span>
-            <h1 className="mt-2 font-serif text-2xl font-bold text-stone-950">
-              Rebuild From Scratch &amp; Grow Your Research Ontology
-            </h1>
-            <p className="mt-1 text-xs text-stone-600">
-              Nuggets, verified links, and open problems accumulate into your inner-ring library—closing the Figure 1 loop for the next paper you read.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={onExportNuggetsMarkdown}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-800 hover:bg-stone-100"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Export Nuggets .md
-            </button>
-            <button
-              type="button"
-              onClick={onSaveToLibrary}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
-            >
-              <Save className="h-3.5 w-3.5" />
-              {savedNotice ? 'Saved to Inner Ring!' : 'Save Paper to Library'}
-            </button>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200/80 pb-5">
+        <div>
+          <h1 className="font-serif text-2xl font-semibold tracking-tight text-stone-900">
+            Pass 3 · Rebuild &amp; Insights
+          </h1>
+          <p className="mt-1 text-sm text-stone-500">
+            Reconstruct the idea from memory, compare gaps, and keep insights worth remembering.
+          </p>
         </div>
-      </section>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onExportNuggetsMarkdown}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-300"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Nuggets .md
+          </button>
+          <button
+            type="button"
+            onClick={onSaveToLibrary}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
+          >
+            <Save className="h-3.5 w-3.5" />
+            {savedNotice ? 'Saved!' : 'Save to Library'}
+          </button>
+        </div>
+      </div>
+
+      {/* Stepper */}
+      <div className="grid grid-cols-3 gap-2">
+        {PASS3_STEPS.map((s) => {
+          const active = step === s.id;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setStep(s.id)}
+              className={`eink-card rounded-xl border px-4 py-3 text-left transition-all ${
+                active
+                  ? 'border-stone-900 bg-white shadow-xs'
+                  : 'border-transparent bg-stone-200/45 text-stone-600 hover:bg-stone-200/75'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold ${
+                    active ? 'bg-stone-900 text-white' : 'bg-stone-300/80 text-stone-700'
+                  }`}
+                >
+                  {s.id}
+                </span>
+                <span className={`text-sm font-medium ${active ? 'text-stone-900' : 'text-stone-700'}`}>
+                  {s.title}
+                </span>
+              </div>
+              <p className="mt-1 pl-7 text-xs text-stone-500">{s.short}</p>
+            </button>
+          );
+        })}
+      </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800">
           {error}
         </div>
       )}
 
-      {/* Step 1: Rebuild + Hint-Only Coach */}
-      <section className="eink-card rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-        <div className="flex items-center gap-2">
-          <Hammer className="h-4 w-4 text-stone-700" />
-          <h2 className="font-serif text-lg font-bold text-stone-900">
-            Step 1 · Virtual Re-Implementation &amp; Gap Diff
-          </h2>
-        </div>
+      {/* Focused Step Card */}
+      <section className="eink-card rounded-2xl border border-stone-200/80 bg-white p-6 shadow-xs sm:p-8">
+        {step === 1 && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <div className="lg:col-span-7">
+                <h2 className="font-serif text-xl font-semibold text-stone-900">
+                  Your Reconstruction
+                </h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  Outline the architecture, derivation, or code from memory, then compare it against the paper.
+                </p>
+                <textarea
+                  rows={6}
+                  value={pass3.rebuildNotes}
+                  onChange={(e) => onUpdatePass3({ ...pass3, rebuildNotes: e.target.value })}
+                  placeholder="Write your reconstruction here..."
+                  className="mt-4 w-full rounded-xl border border-stone-200 p-4 text-sm leading-relaxed text-stone-900 focus:border-stone-900 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleCompareRebuild}
+                  disabled={loadingDiff || !pass3.rebuildNotes.trim()}
+                  className="mt-3 inline-flex items-center gap-2 rounded-xl bg-stone-900 px-4 py-2 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
+                >
+                  {loadingDiff && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Compare Against Paper
+                </button>
+              </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
-          {/* Blank-page reconstruction */}
-          <div className="lg:col-span-7">
-            <label className="block text-xs font-semibold text-stone-700">
-              Your Blank-Page Reconstruction (re-derive key ideas without looking)
-            </label>
-            <textarea
-              rows={5}
-              value={pass3.rebuildNotes}
-              onChange={(e) => onUpdatePass3({ ...pass3, rebuildNotes: e.target.value })}
-              placeholder="Write out the paper's architecture, proof outline, or argument from memory..."
-              className="mt-1.5 w-full rounded-xl border border-stone-300 p-3 text-xs leading-relaxed text-stone-900 focus:border-stone-900 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={handleCompareRebuild}
-              disabled={loadingDiff || !pass3.rebuildNotes.trim()}
-              className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-4 py-2 text-xs font-semibold text-white hover:bg-stone-800 disabled:opacity-50"
-            >
-              {loadingDiff ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Hammer className="h-3.5 w-3.5" />}
-              Compare Reconstruction Against Paper
-            </button>
-          </div>
-
-          {/* Hint-only Coach */}
-          <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 lg:col-span-5">
-            <div className="flex items-center gap-1.5">
-              <Lightbulb className="h-4 w-4 text-amber-700" />
-              <h3 className="text-xs font-bold text-amber-950 uppercase">
-                Stuck? Hint-Only Coach (Never Spoils)
-              </h3>
-            </div>
-            <div className="mt-2.5 max-h-36 space-y-2 overflow-y-auto text-xs">
-              {pass3.hintHistory.map((h) => (
-                <div key={h.id} className="rounded-lg border border-amber-200 bg-white p-2.5">
-                  <p className="font-semibold text-stone-700">You: {h.question}</p>
-                  <p className="mt-1 text-amber-950">
-                    <strong>Hint:</strong> {h.hint}
-                  </p>
+              <div className="rounded-xl bg-[#F8F7F4] p-5 lg:col-span-5">
+                <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-stone-600 uppercase">
+                  <Lightbulb className="h-3.5 w-3.5 text-amber-600" />
+                  Hint Only (No Spoilers)
                 </div>
-              ))}
+                <div className="mt-3 max-h-40 space-y-2.5 overflow-y-auto text-sm">
+                  {pass3.hintHistory.map((h) => (
+                    <div key={h.id} className="rounded-lg bg-white p-3">
+                      <p className="text-xs font-medium text-stone-500">{h.question}</p>
+                      <p className="mt-1 text-stone-800">{h.hint}</p>
+                    </div>
+                  ))}
+                </div>
+                <form onSubmit={handleRequestHint} className="mt-3 flex gap-2">
+                  <input
+                    type="text"
+                    value={hintQuery}
+                    onChange={(e) => setHintQuery(e.target.value)}
+                    placeholder="Ask for a hint..."
+                    className="flex-1 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs focus:border-stone-900 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={loadingHint || !hintQuery.trim()}
+                    className="rounded-lg bg-stone-900 px-3 py-2 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
+                  >
+                    {loadingHint ? '...' : 'Hint'}
+                  </button>
+                </form>
+              </div>
             </div>
-            <form onSubmit={handleRequestHint} className="mt-3 flex gap-1.5">
-              <input
-                type="text"
-                value={hintQuery}
-                onChange={(e) => setHintQuery(e.target.value)}
-                placeholder="Where are you stuck?"
-                className="flex-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs focus:border-stone-900 focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={loadingHint || !hintQuery.trim()}
-                className="rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 disabled:opacity-50"
-              >
-                {loadingHint ? '...' : 'Hint'}
-              </button>
-            </form>
-          </div>
-        </div>
 
-        {/* 3-Column Rebuild Diff */}
-        {pass3.rebuildDiff && (
-          <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-3">
-            <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3.5">
-              <h3 className="text-[11px] font-bold tracking-wide text-rose-900 uppercase">
-                Left Out
-              </h3>
-              <ul className="mt-2 space-y-1.5 text-xs text-rose-950">
-                {pass3.rebuildDiff.leftOut.map((item, i) => (
-                  <li key={i}>• {item}</li>
-                ))}
-              </ul>
-            </div>
-            <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3.5">
-              <h3 className="text-[11px] font-bold tracking-wide text-blue-900 uppercase">
-                Added (Not in Paper)
-              </h3>
-              <ul className="mt-2 space-y-1.5 text-xs text-blue-950">
-                {pass3.rebuildDiff.added.map((item, i) => (
-                  <li key={i}>• {item}</li>
-                ))}
-              </ul>
-            </div>
-            <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5">
-              <h3 className="text-[11px] font-bold tracking-wide text-amber-900 uppercase">
-                Assumptions Not Challenged
-              </h3>
-              <ul className="mt-2 space-y-1.5 text-xs text-amber-950">
-                {pass3.rebuildDiff.notChallenged.map((item, i) => (
-                  <li key={i}>• {item}</li>
-                ))}
-              </ul>
+            {pass3.rebuildDiff && (
+              <div className="grid grid-cols-1 gap-4 border-t border-stone-100 pt-6 md:grid-cols-3">
+                <div className="rounded-xl bg-rose-50/50 p-4">
+                  <h3 className="text-xs font-semibold tracking-wide text-rose-800 uppercase">
+                    Left Out
+                  </h3>
+                  <ul className="mt-2.5 space-y-2 text-sm text-stone-800">
+                    {pass3.rebuildDiff.leftOut.map((item, i) => (
+                      <li key={i}>• {item}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="rounded-xl bg-blue-50/50 p-4">
+                  <h3 className="text-xs font-semibold tracking-wide text-blue-800 uppercase">
+                    Added (Not in Paper)
+                  </h3>
+                  <ul className="mt-2.5 space-y-2 text-sm text-stone-800">
+                    {pass3.rebuildDiff.added.map((item, i) => (
+                      <li key={i}>• {item}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="rounded-xl bg-amber-50/60 p-4">
+                  <h3 className="text-xs font-semibold tracking-wide text-amber-800 uppercase">
+                    Unchallenged Assumptions
+                  </h3>
+                  <ul className="mt-2.5 space-y-2 text-sm text-stone-800">
+                    {pass3.rebuildDiff.notChallenged.map((item, i) => (
+                      <li key={i}>• {item}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="space-y-8">
+            {/* Nuggets & Links */}
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+              <div>
+                <h2 className="font-serif text-xl font-semibold text-stone-900">
+                  Insights Worth Remembering
+                </h2>
+                <div className="mt-4 space-y-3">
+                  {pass3.nuggets.map((n) => (
+                    <div
+                      key={n.id}
+                      className={`rounded-xl border p-4 ${
+                        n.status === 'dropped'
+                          ? 'border-stone-200 bg-stone-50 opacity-50'
+                          : n.status === 'kept'
+                          ? 'border-emerald-200 bg-emerald-50/30'
+                          : 'border-stone-200 bg-[#F8F7F4]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-semibold text-stone-900">{n.title}</h3>
+                          <p className="font-mono text-[11px] text-stone-400">{n.sourceRef}</p>
+                        </div>
+                        <div className="flex gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdatePass3({
+                                ...pass3,
+                                nuggets: pass3.nuggets.map((x) =>
+                                  x.id === n.id ? { ...x, status: 'kept' } : x
+                                ),
+                              })
+                            }
+                            className={`rounded-md px-2 py-0.5 text-xs font-medium ${
+                              n.status === 'kept'
+                                ? 'bg-emerald-700 text-white'
+                                : 'border border-stone-200 bg-white text-stone-600'
+                            }`}
+                          >
+                            Keep
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdatePass3({
+                                ...pass3,
+                                nuggets: pass3.nuggets.map((x) =>
+                                  x.id === n.id ? { ...x, status: 'dropped' } : x
+                                ),
+                              })
+                            }
+                            className={`rounded-md px-2 py-0.5 text-xs font-medium ${
+                              n.status === 'dropped'
+                                ? 'bg-stone-700 text-white'
+                                : 'border border-stone-200 bg-white text-stone-600'
+                            }`}
+                          >
+                            Drop
+                          </button>
+                        </div>
+                      </div>
+                      <p className="mt-2 font-serif text-sm italic text-stone-600">
+                        &ldquo;{n.quote}&rdquo;
+                      </p>
+                      <p className="mt-1.5 text-xs text-stone-600">{n.synthesis}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <form onSubmit={handleAddNugget} className="mt-4 space-y-2 rounded-xl bg-[#F8F7F4] p-3.5">
+                  <input
+                    type="text"
+                    value={newNuggetTitle}
+                    onChange={(e) => setNewNuggetTitle(e.target.value)}
+                    placeholder="Add a claim worth remembering or method worth borrowing..."
+                    className="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs focus:border-stone-900 focus:outline-none"
+                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newNuggetQuote}
+                      onChange={(e) => setNewNuggetQuote(e.target.value)}
+                      placeholder="Optional quote"
+                      className="flex-1 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs focus:border-stone-900 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1 rounded-lg bg-stone-900 px-3 py-2 text-xs font-medium text-white"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add
+                    </button>
+                  </div>
+                </form>
+              </div>
+
+              <div>
+                <h2 className="font-serif text-xl font-semibold text-stone-900">
+                  Links &amp; Open Problems
+                </h2>
+                <div className="mt-4 space-y-3">
+                  {pass3.links.map((lnk) => (
+                    <div
+                      key={lnk.id}
+                      className={`rounded-xl border p-4 text-sm ${
+                        lnk.status === 'rejected'
+                          ? 'border-stone-200 bg-stone-50 opacity-50'
+                          : lnk.status === 'accepted'
+                          ? 'border-emerald-200 bg-emerald-50/30'
+                          : 'border-stone-200 bg-[#F8F7F4]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="text-[11px] font-semibold text-stone-500 uppercase">
+                            {lnk.relation}
+                          </span>
+                          <p className="font-medium text-stone-900">
+                            {lnk.nuggetTitle} → {lnk.targetTitle}
+                          </p>
+                        </div>
+                        <div className="flex gap-1">
+                          <button
+                            type="button"
+                            aria-label="Accept link"
+                            onClick={() =>
+                              onUpdatePass3({
+                                ...pass3,
+                                links: pass3.links.map((x) =>
+                                  x.id === lnk.id ? { ...x, status: 'accepted' } : x
+                                ),
+                              })
+                            }
+                            className={`rounded-md p-1 ${
+                              lnk.status === 'accepted'
+                                ? 'bg-emerald-700 text-white'
+                                : 'border border-stone-200 bg-white text-stone-600'
+                            }`}
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Reject link"
+                            onClick={() =>
+                              onUpdatePass3({
+                                ...pass3,
+                                links: pass3.links.map((x) =>
+                                  x.id === lnk.id ? { ...x, status: 'rejected' } : x
+                                ),
+                              })
+                            }
+                            className={`rounded-md p-1 ${
+                              lnk.status === 'rejected'
+                                ? 'bg-rose-700 text-white'
+                                : 'border border-stone-200 bg-white text-stone-600'
+                            }`}
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      <p className="mt-1.5 text-xs text-stone-600">{lnk.explanation}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <h3 className="mt-6 text-xs font-semibold tracking-wide text-stone-500 uppercase">
+                  Gaps Worth Filling (Open Problems)
+                </h3>
+                <div className="mt-3 space-y-2">
+                  {pass3.openProblems.map((op) => (
+                    <label
+                      key={op.id}
+                      className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-[#F8F7F4] p-3.5 text-sm"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={op.kept}
+                        onChange={() =>
+                          onUpdatePass3({
+                            ...pass3,
+                            openProblems: pass3.openProblems.map((x) =>
+                              x.id === op.id ? { ...x, kept: !x.kept } : x
+                            ),
+                          })
+                        }
+                        className="mt-1 h-4 w-4 rounded border-stone-300"
+                      />
+                      <div>
+                        <p className="font-medium text-stone-900">{op.problem}</p>
+                        <p className="mt-0.5 text-xs text-stone-500">{op.whyItMatters}</p>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         )}
-      </section>
 
-      {/* Step 2: Atomic Nuggets + Step 3: Verified Links */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Nuggets */}
-        <section className="eink-card rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-          <div className="flex items-center gap-2">
-            <Gem className="h-4 w-4 text-stone-700" />
-            <h2 className="font-serif text-lg font-bold text-stone-900">
-              Step 2 · Atomic Nuggets
-            </h2>
-          </div>
-          <p className="mt-1 text-xs text-stone-500">
-            Keep, drop, or add atomic notes—each tied verbatim to its source.
-          </p>
-
-          <div className="mt-4 space-y-3">
-            {pass3.nuggets.map((n) => (
-              <div
-                key={n.id}
-                className={`rounded-xl border p-3.5 text-xs ${
-                  n.status === 'dropped'
-                    ? 'border-stone-200 bg-stone-50 opacity-50'
-                    : n.status === 'kept'
-                    ? 'border-emerald-300 bg-emerald-50/40'
-                    : 'border-stone-200 bg-stone-50'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-bold text-stone-900">{n.title}</h3>
-                    <p className="font-mono text-[10px] text-stone-500">{n.sourceRef}</p>
-                  </div>
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdatePass3({
-                          ...pass3,
-                          nuggets: pass3.nuggets.map((x) =>
-                            x.id === n.id ? { ...x, status: 'kept' } : x
-                          ),
-                        })
-                      }
-                      className={`rounded px-2 py-0.5 text-[10px] font-bold ${
-                        n.status === 'kept'
-                          ? 'bg-emerald-700 text-white'
-                          : 'border border-stone-300 bg-white text-stone-700'
-                      }`}
-                    >
-                      Keep
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onUpdatePass3({
-                          ...pass3,
-                          nuggets: pass3.nuggets.map((x) =>
-                            x.id === n.id ? { ...x, status: 'dropped' } : x
-                          ),
-                        })
-                      }
-                      className={`rounded px-2 py-0.5 text-[10px] font-bold ${
-                        n.status === 'dropped'
-                          ? 'bg-stone-700 text-white'
-                          : 'border border-stone-300 bg-white text-stone-700'
-                      }`}
-                    >
-                      Drop
-                    </button>
-                  </div>
-                </div>
-                <p className="mt-2 font-serif italic text-stone-700">&ldquo;{n.quote}&rdquo;</p>
-                <p className="mt-1.5 text-stone-600">{n.synthesis}</p>
-              </div>
-            ))}
-          </div>
-
-          <form onSubmit={handleAddNugget} className="mt-4 space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-3">
-            <input
-              type="text"
-              value={newNuggetTitle}
-              onChange={(e) => setNewNuggetTitle(e.target.value)}
-              placeholder="Add your own nugget title..."
-              className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs focus:border-stone-900 focus:outline-none"
-            />
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={newNuggetQuote}
-                onChange={(e) => setNewNuggetQuote(e.target.value)}
-                placeholder="Optional supporting quote or observation..."
-                className="flex-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs focus:border-stone-900 focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="inline-flex items-center gap-1 rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add
-              </button>
-            </div>
-          </form>
-        </section>
-
-        {/* Verified Links */}
-        <section className="eink-card rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-          <div className="flex items-center gap-2">
-            <Link2 className="h-4 w-4 text-stone-700" />
-            <h2 className="font-serif text-lg font-bold text-stone-900">
-              Step 3 · Verified Links (Accept / Reject)
-            </h2>
-          </div>
-          <p className="mt-1 text-xs text-stone-500">
-            Accept a link to your projects or library only after checking both quotes.
-          </p>
-
-          <div className="mt-4 space-y-3">
-            {pass3.links.map((lnk) => (
-              <div
-                key={lnk.id}
-                className={`rounded-xl border p-3.5 text-xs ${
-                  lnk.status === 'rejected'
-                    ? 'border-stone-200 bg-stone-50 opacity-50'
-                    : lnk.status === 'accepted'
-                    ? 'border-emerald-300 bg-emerald-50/40'
-                    : 'border-stone-200 bg-stone-50'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold text-indigo-900 uppercase">
-                      {lnk.relation}
-                    </span>
-                    <p className="mt-1 font-bold text-stone-900">
-                      {lnk.nuggetTitle} → {lnk.targetTitle}
-                    </p>
-                  </div>
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      aria-label="Accept link"
-                      onClick={() =>
-                        onUpdatePass3({
-                          ...pass3,
-                          links: pass3.links.map((x) =>
-                            x.id === lnk.id ? { ...x, status: 'accepted' } : x
-                          ),
-                        })
-                      }
-                      className={`rounded p-1 ${
-                        lnk.status === 'accepted'
-                          ? 'bg-emerald-700 text-white'
-                          : 'border border-stone-300 bg-white text-stone-700'
-                      }`}
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Reject link"
-                      onClick={() =>
-                        onUpdatePass3({
-                          ...pass3,
-                          links: pass3.links.map((x) =>
-                            x.id === lnk.id ? { ...x, status: 'rejected' } : x
-                          ),
-                        })
-                      }
-                      className={`rounded p-1 ${
-                        lnk.status === 'rejected'
-                          ? 'bg-rose-700 text-white'
-                          : 'border border-stone-300 bg-white text-stone-700'
-                      }`}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-                <p className="mt-1.5 text-stone-700">{lnk.explanation}</p>
-                <p className="mt-1 font-serif text-[11px] italic text-stone-500">
-                  {lnk.quoteBothSides}
+        {step === 3 && (
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-serif text-xl font-semibold text-stone-900">
+                  One-Page Reading-Group Handout
+                </h2>
+                <p className="mt-1 text-sm text-stone-500">
+                  Edit, copy Markdown, or print straight to PDF.
                 </p>
               </div>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      {/* Step 4: Open Problems + Step 5: Reading-Group Handout */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Open Problems */}
-        <section className="eink-card rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-          <div className="flex items-center gap-2">
-            <HelpCircle className="h-4 w-4 text-stone-700" />
-            <h2 className="font-serif text-lg font-bold text-stone-900">
-              Step 4 · Open Problems
-            </h2>
-          </div>
-          <div className="mt-4 space-y-2.5">
-            {pass3.openProblems.map((op) => (
-              <label
-                key={op.id}
-                className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs"
-              >
-                <input
-                  type="checkbox"
-                  checked={op.kept}
-                  onChange={() =>
-                    onUpdatePass3({
-                      ...pass3,
-                      openProblems: pass3.openProblems.map((x) =>
-                        x.id === op.id ? { ...x, kept: !x.kept } : x
-                      ),
-                    })
-                  }
-                  className="mt-1 h-4 w-4 rounded border-stone-400"
-                />
-                <div>
-                  <p className="font-bold text-stone-900">{op.problem}</p>
-                  <p className="mt-0.5 text-stone-600">{op.whyItMatters}</p>
-                  <p className="mt-1 font-mono text-[10px] text-stone-500">
-                    From: {op.sourceNugget}
-                  </p>
-                </div>
-              </label>
-            ))}
-          </div>
-        </section>
-
-        {/* Dissemination: Reading-Group Handout */}
-        <section className="eink-card rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Share2 className="h-4 w-4 text-stone-700" />
-              <h2 className="font-serif text-lg font-bold text-stone-900">
-                Step 5 · Reading-Group Handout
-              </h2>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyHandout}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-stone-300"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  {copiedHandout ? 'Copied!' : 'Copy Markdown'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-stone-800"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Print / PDF
+                </button>
+              </div>
             </div>
-            <div className="flex gap-1.5">
-              <button
-                type="button"
-                onClick={handleCopyHandout}
-                className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-800 hover:bg-stone-100"
-              >
-                <Copy className="h-3 w-3" />
-                {copiedHandout ? 'Copied!' : 'Copy .md'}
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1 rounded-lg bg-stone-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-stone-800"
-              >
-                <Printer className="h-3 w-3" />
-                Print / PDF
-              </button>
-            </div>
-          </div>
 
-          <textarea
-            rows={14}
-            value={pass3.handoutMarkdown}
-            onChange={(e) => onUpdatePass3({ ...pass3, handoutMarkdown: e.target.value })}
-            className="mt-3 w-full rounded-xl border border-stone-200 bg-stone-50 p-3 font-mono text-[11px] leading-relaxed text-stone-900 focus:border-stone-900 focus:outline-none"
-          />
-        </section>
-      </div>
+            <textarea
+              rows={16}
+              value={pass3.handoutMarkdown}
+              onChange={(e) => onUpdatePass3({ ...pass3, handoutMarkdown: e.target.value })}
+              className="mt-5 w-full rounded-xl border border-stone-200 bg-[#F8F7F4] p-4 font-mono text-xs leading-relaxed text-stone-800 focus:border-stone-900 focus:outline-none"
+            />
+          </div>
+        )}
+
+        {/* Step Footer */}
+        <div className="mt-8 flex items-center justify-between border-t border-stone-100 pt-5">
+          {step > 1 ? (
+            <button
+              type="button"
+              onClick={() => setStep((step - 1) as Pass3Step)}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium text-stone-600 hover:bg-stone-100"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back
+            </button>
+          ) : (
+            <span />
+          )}
+
+          {step < 3 ? (
+            <button
+              type="button"
+              onClick={() => setStep((step + 1) as Pass3Step)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-4 py-2 text-xs font-medium text-white hover:bg-stone-800"
+            >
+              Next: {PASS3_STEPS[step].title}
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onSaveToLibrary}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-800"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {savedNotice ? 'Saved to Library!' : 'Save Paper to Library'}
+            </button>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

@@ -254,7 +254,7 @@ export function PaperPassWorkspace() {
         libraryCount={library.length}
       />
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
         {analyzingPass1 && (
           <div className="mb-6 flex items-center gap-3 rounded-2xl border border-stone-300 bg-white p-4 text-xs font-semibold text-stone-800 shadow-xs">
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -264,6 +264,7 @@ export function PaperPassWorkspace() {
 
         {activePass === 1 && (
           <Pass1View
+            key={paper.id}
             paper={paper}
             pass1={pass1}
             onUpdatePass1={setPass1}
@@ -280,6 +281,7 @@ export function PaperPassWorkspace() {
 
         {activePass === 2 && (
           <Pass2View
+            key={paper.id}
             paper={paper}
             pass2={pass2}
             providerConfig={providerConfig}
@@ -296,6 +298,7 @@ export function PaperPassWorkspace() {
 
         {activePass === 3 && (
           <Pass3View
+            key={paper.id}
             paper={paper}
             pass3={pass3}
             providerConfig={providerConfig}
@@ -312,10 +315,9 @@ export function PaperPassWorkspace() {
         )}
       </main>
 
-      <footer className="no-print border-t border-stone-200 bg-white/70 py-6 text-center text-xs text-stone-500">
+      <footer className="no-print border-t border-stone-200/70 py-6 text-center text-xs text-stone-400">
         <p>
-          <strong>PaperPass</strong> — Open-source implementation of S. Keshav &amp; Yashar Ganjali,{' '}
-          <em>&ldquo;How to Read a Paper Using AI&rdquo;</em> (2026) · Built for Desktop, Obsidian &amp; reMarkable Paper Pro.
+          PaperPass · Based on Keshav &amp; Ganjali (2026) · Works on Desktop, Obsidian &amp; reMarkable Paper Pro
         </p>
       </footer>
 

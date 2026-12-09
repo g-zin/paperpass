@@ -16,7 +16,7 @@ const newsreader = Newsreader({
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
-  variable: '--font-mono',
+  variable: '--font-jetbrains-mono',
   display: 'swap',
 });
 
@@ -33,7 +33,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${inter.variable} ${newsreader.variable} ${jetbrainsMono.variable}`}>
-      <body className="min-h-screen bg-[#FAF9F6] text-stone-900 antialiased selection:bg-amber-200/70">
+      <body className="min-h-screen bg-[#F6F5F1] text-[#1F1E1C] antialiased selection:bg-amber-200/60">
         {children}
       </body>
     </html>
