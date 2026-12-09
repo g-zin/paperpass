@@ -1,0 +1,200 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { extractText } from 'unpdf';
+
+const MAX_PDF_BYTES = 18 * 1024 * 1024; // 18 MB
+
+/**
+ * Validates external paper URLs and prevents SSRF against localhost / private / link-local ranges.
+ */
+export function normalizeAndValidatePaperUrl(rawUrl: string): string {
+  const parsed = new URL(rawUrl.trim());
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('Only http(s) paper URLs are supported.');
+  }
+
+  // Node URL.hostname wraps IPv6 literals in brackets, e.g. "[::1]"
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const blockedExact = ['localhost', '::1', '::', '0.0.0.0', 'metadata.google.internal'];
+  if (
+    blockedExact.includes(host) ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host.startsWith('127.') ||
+    host.startsWith('0.') ||
+    host.startsWith('10.') ||
+    host.startsWith('169.254.') ||
+    host.startsWith('192.168.') ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+    /^f[cd][0-9a-f]{2}:/.test(host) ||
+    /^fe[89ab][0-9a-f]:/.test(host) ||
+    host.startsWith('::ffff:')
+  ) {
+    throw new Error('Private or local network URLs are not allowed.');
+  }
+
+  // Auto-convert arXiv abstract links to PDF links
+  if (host === 'arxiv.org' && parsed.pathname.startsWith('/abs/')) {
+    const id = parsed.pathname.replace('/abs/', '').replace(/\.pdf$/, '');
+    return `https://arxiv.org/pdf/${id}.pdf`;
+  }
+
+  return parsed.toString();
+}
+
+async function fetchWithValidatedRedirects(initialUrl: string, maxRedirects = 3): Promise<Response> {
+  let currentUrl = normalizeAndValidatePaperUrl(initialUrl);
+
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const res = await fetch(currentUrl, {
+      headers: { 'User-Agent': 'PaperPass/1.0 (Keshav-Ganjali AI Reader)' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(15_000),
+    });
+
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location');
+      if (!location) {
+        throw new Error(`Redirect response (${res.status}) missing Location header.`);
+      }
+      if (hop === maxRedirects) {
+        throw new Error('Too many redirects while fetching paper URL.');
+      }
+      currentUrl = normalizeAndValidatePaperUrl(new URL(location, currentUrl).toString());
+      continue;
+    }
+
+    return res;
+  }
+
+  throw new Error('Failed to resolve paper URL.');
+}
+
+function splitIntoSections(rawText: string) {
+  const lines = rawText.split(/\r?\n/);
+  const sections: Array<{ id: string; label: string; title: string; excerpt: string }> = [];
+  const headingRegex = /^(\d+(?:\.\d+)?)\s+([A-Z][A-Za-z0-9\s\-:]{2,60})$/;
+
+  for (let i = 0; i < lines.length && sections.length < 10; i++) {
+    const line = lines[i].trim();
+    const match = line.match(headingRegex);
+    if (match) {
+      const excerpt = lines
+        .slice(i + 1, i + 5)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .join(' ')
+        .slice(0, 220);
+      sections.push({
+        id: `sec-${match[1].replace(/\./g, '-')}`,
+        label: `§${match[1]}`,
+        title: match[2].trim(),
+        excerpt: excerpt || 'Read this section in the paper before unlocking the Socratic question.',
+      });
+    }
+  }
+
+  if (sections.length === 0) {
+    return [
+      { id: 'sec-1', label: '§1', title: 'Introduction', excerpt: rawText.slice(0, 220) },
+      { id: 'sec-2', label: '§2', title: 'Method / Architecture', excerpt: rawText.slice(220, 440) },
+      { id: 'sec-3', label: '§3', title: 'Experiments & Evaluation', excerpt: rawText.slice(440, 660) },
+      { id: 'sec-4', label: '§4', title: 'Discussion & Conclusion', excerpt: rawText.slice(660, 880) },
+    ];
+  }
+
+  return sections;
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const contentType = req.headers.get('content-type') || '';
+
+    if (contentType.includes('multipart/form-data')) {
+      const formData = await req.formData();
+      const file = formData.get('file');
+      if (!(file instanceof File)) {
+        return NextResponse.json({ error: 'Please upload a PDF file.' }, { status: 400 });
+      }
+      if (file.size > MAX_PDF_BYTES) {
+        return NextResponse.json({ error: 'PDF exceeds 18 MB limit.' }, { status: 413 });
+      }
+
+      const arrayBuffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(arrayBuffer);
+      const { text } = await extractText(bytes, { mergePages: true });
+      const cleanText = (text || '').trim();
+      if (!cleanText) {
+        return NextResponse.json(
+          { error: 'Could not extract text from this PDF (it may be scanned/image-only).' },
+          { status: 422 }
+        );
+      }
+
+      const titleGuess = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ');
+      return NextResponse.json({
+        title: titleGuess,
+        rawText: cleanText,
+        sections: splitIntoSections(cleanText),
+        pdfBase64: Buffer.from(bytes).toString('base64'),
+      });
+    }
+
+    const body = (await req.json()) as { url?: string; rawText?: string; title?: string };
+
+    if (body.url) {
+      const normalizedUrl = normalizeAndValidatePaperUrl(body.url);
+      const res = await fetchWithValidatedRedirects(normalizedUrl);
+      if (!res.ok) {
+        return NextResponse.json(
+          { error: `Failed to fetch paper URL (${res.status}).` },
+          { status: 502 }
+        );
+      }
+
+      const contentLen = Number(res.headers.get('content-length') || '0');
+      if (contentLen > MAX_PDF_BYTES) {
+        return NextResponse.json({ error: 'Remote PDF exceeds 18 MB limit.' }, { status: 413 });
+      }
+
+      const buffer = new Uint8Array(await res.arrayBuffer());
+      if (buffer.byteLength > MAX_PDF_BYTES) {
+        return NextResponse.json({ error: 'Remote PDF exceeds 18 MB limit.' }, { status: 413 });
+      }
+
+      const resType = res.headers.get('content-type') || '';
+      if (resType.includes('pdf') || normalizedUrl.toLowerCase().endsWith('.pdf')) {
+        const { text } = await extractText(buffer, { mergePages: true });
+        const cleanText = (text || '').trim();
+        return NextResponse.json({
+          title: body.title || normalizedUrl.split('/').pop()?.replace(/\.pdf$/i, '') || 'Uploaded Paper',
+          sourceUrl: normalizedUrl,
+          rawText: cleanText,
+          sections: splitIntoSections(cleanText),
+          pdfBase64: Buffer.from(buffer).toString('base64'),
+        });
+      }
+
+      const htmlText = new TextDecoder().decode(buffer).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      return NextResponse.json({
+        title: body.title || 'Web Paper',
+        sourceUrl: normalizedUrl,
+        rawText: htmlText.slice(0, 60000),
+        sections: splitIntoSections(htmlText),
+      });
+    }
+
+    if (body.rawText?.trim()) {
+      const cleanText = body.rawText.trim();
+      return NextResponse.json({
+        title: body.title?.trim() || 'Pasted Research Paper',
+        rawText: cleanText,
+        sections: splitIntoSections(cleanText),
+      });
+    }
+
+    return NextResponse.json({ error: 'Provide a PDF file, URL, or paper text.' }, { status: 400 });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to ingest paper.';
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}

@@ -1,0 +1,192 @@
+/**
+ * Exact prompts from Appendix A of S. Keshav & Yashar Ganjali,
+ * "How to Read a Paper Using AI" (December 3, 2026).
+ */
+export const KESHAV_PROMPTS = {
+  pass1Background:
+    "List the concepts, terms and prior results this paper assumes I know. For each, give a one-line definition and one good source. Flag anything I'd need before a careful read.",
+  pass1Context:
+    'Using my library and Semantic Scholar, list (a) papers in my library that this paper cites or that cite it, (b) its five most-cited references, (c) the five most-cited papers that cite it. Give one line on how each relates.',
+  pass1Highlights:
+    "Mark every sentence in this paper that states a problem or research question, a claim, evidence for a claim, or an assumption. Quote each sentence verbatim and give its section. Don't paraphrase.",
+  pass1Triage:
+    'Here are the accepted papers plus my notes on topics I follow. Rank the papers by relevance to me, with one sentence on why for each. Also list 5 well-cited papers far from my interests.',
+  pass2QA:
+    "Take me through this paper one section at a time. For each section, wait until I tell you I have read it. Don't summarize it. Then ask me one question about it, starting at 'what problem does it solve' and going deeper each round. After I answer, tell me what I got right and what I missed, quoting the paper. Answer my questions with quotes. Wait for me before moving on.",
+  pass2Connections:
+    'Compare this paper with the papers linked in my Pass 1 note. For each, say whether it agrees, extends or contradicts, and quote both sides.',
+  pass3Hint:
+    "I'm trying to show the key derivation or mechanism. Give me a hint, not the answer.",
+  pass3RebuildDiff:
+    "Here's my reconstruction of the model. Compare it with the paper. List what I left out, what I added that the paper doesn't say, and which assumptions I didn't challenge.",
+  pass3Links:
+    'For each of my new nuggets, suggest links to my own notes and projects, and to papers in my library. For each link, say where the nugget fits or what it changes, or whether it agrees, extends or contradicts, and quote both sides.',
+  pass3OpenProblems:
+    'From my rebuild notes, the gaps you found and my nuggets, draft five open problems. For each, say why it matters and which nugget it comes from.',
+  pass3Handout:
+    "Turn my Pass 2 summary, nuggets and open problems into a one-page handout for my lab's reading group. Use one discussion question per open problem. Keep every source link.",
+} as const;
+
+export const SYSTEM_PRINCIPLES = `You are PaperPass, an academic paper-reading partner strictly implementing S. Keshav & Yashar Ganjali's "How to Read a Paper Using AI" (2026).
+
+Two non-negotiable principles:
+1. AI Complementarity: Delegate to AI ONLY what the reader can easily check. Ground EVERY highlight, answer, critique, and comparison in VERBATIM quotes and exact locations (§Section, Table X, Figure Y, footnote Z, abstract). Never paraphrase when asked for verbatim quotes.
+2. AI-Aided Context Management: Connect the paper to the reader's library and field, and help them grow a verified personal research ontology.
+
+Always respond with strictly valid JSON matching the requested schema when asked for structured output. No markdown fences around JSON.`;
+
+export function buildPass1Prompt(paperText: string, libraryTitles: string[]): string {
+  const truncated = paperText.slice(0, 48000);
+  const libList = libraryTitles.length > 0 ? libraryTitles.join('; ') : 'None yet';
+
+  return `Execute Pass 1 (Converge) on this paper using Keshav & Ganjali (2026):
+1. Background prompt: "${KESHAV_PROMPTS.pass1Background}"
+2. Context prompt: "${KESHAV_PROMPTS.pass1Context}"
+   Reader's current library: ${libList}
+3. Highlights prompt: "${KESHAV_PROMPTS.pass1Highlights}"
+4. Draft the Five Cs (Category, Context, Correctness, Contributions, Clarity) and a Pass 2 reading plan.
+
+Return ONLY valid JSON with this exact shape:
+{
+  "title": "string",
+  "authors": "string",
+  "year": 2024,
+  "venue": "string",
+  "abstract": "string",
+  "sections": [{ "id": "sec-1", "label": "§1", "title": "Introduction", "excerpt": "1-2 sentence verbatim excerpt" }],
+  "pass1": {
+    "background": [{ "id": "bg-1", "concept": "string", "definition": "one-line definition", "source": "good source", "essential": true, "status": "unmarked" }],
+    "innerRing": [{ "id": "in-1", "title": "string", "authors": "string", "year": 2020, "relation": "one line", "ring": "inner" }],
+    "outerRingReferences": [{ "id": "ref-1", "title": "string", "authors": "string", "year": 2020, "relation": "one line", "ring": "reference" }],
+    "outerRingCitedBy": [{ "id": "cit-1", "title": "string", "authors": "string", "year": 2024, "relation": "one line", "ring": "citing" }],
+    "keyAuthors": ["string"],
+    "topVenues": ["string"],
+    "highlights": [{ "id": "hl-1", "category": "research_question|claim|evidence|assumption", "quote": "VERBATIM quote from paper", "section": "§1" }],
+    "fiveCs": { "category": "string", "context": "string", "correctness": "string", "contributions": "string", "clarity": "string" },
+    "decision": "pending",
+    "readingPlan": { "questions": ["string"], "lookups": ["string"] }
+  }
+}
+
+PAPER TEXT:
+${truncated}`;
+}
+
+export function buildPass2QuestionPrompt(
+  sectionLabel: string,
+  sectionTitle: string,
+  paperText: string,
+  ladderStep: number,
+  priorQA: string
+): string {
+  const ladder = [
+    'What is the problem?',
+    'Why is it hard?',
+    'What is the key idea?',
+    'What is the evidence?',
+    'What is assumed?',
+  ];
+  const focus = ladder[Math.min(ladderStep, ladder.length - 1)];
+
+  return `Pass 2 Socratic Dialogue rule: "${KESHAV_PROMPTS.pass2QA}"
+The reader has JUST finished reading ${sectionLabel} (${sectionTitle}).
+Do NOT summarize the section. Ask ONE sharp, specific Socratic question about ${sectionLabel} aligned with ladder step: "${focus}".
+Prior Q&A in this section: ${priorQA || 'None yet'}
+
+Return ONLY valid JSON:
+{ "question": "string", "ladderStep": ${ladderStep} }
+
+PAPER TEXT:
+${paperText.slice(0, 36000)}`;
+}
+
+export function buildPass2EvaluatePrompt(
+  sectionLabel: string,
+  question: string,
+  userAnswer: string,
+  paperText: string
+): string {
+  return `Pass 2 Socratic Evaluation rule: "${KESHAV_PROMPTS.pass2QA}"
+Section: ${sectionLabel}
+Question asked: ${question}
+Reader's answer (or reader's own question): ${userAnswer}
+
+If the reader answered your question: tell them clearly what they got right and what they missed, quoting the paper verbatim with exact location.
+If the reader asked their own question: answer it with a verbatim quote and exact location, filling in background if helpful.
+Do NOT move on to the next section automatically; wait for the reader.
+
+Return ONLY valid JSON:
+{
+  "feedback": "concise evaluation or answer",
+  "verdict": "right|partial|missed",
+  "quote": "verbatim quote from paper",
+  "location": "§X.Y, Table/Footnote"
+}
+
+PAPER TEXT:
+${paperText.slice(0, 36000)}`;
+}
+
+export function buildSummaryCheckPrompt(summary: string, paperText: string): string {
+  return `Check the reader's own summary of the paper sentence by sentence against the paper text.
+For each sentence:
+- Provide the supporting section citation(s) if supported.
+- If ANY claim is unsupported, exaggerated, or overstated by the paper, set "flag" to a concise correction starting with "(!) AI: ...". Otherwise set "flag" to null.
+
+Return ONLY valid JSON:
+{
+  "checked": [
+    { "sentence": "exact sentence from reader", "citation": "Sec. X", "flag": null }
+  ]
+}
+
+READER SUMMARY:
+${summary}
+
+PAPER TEXT:
+${paperText.slice(0, 36000)}`;
+}
+
+export function buildPass3HintPrompt(userQuestion: string, paperText: string): string {
+  return `Pass 3 Rebuild Hint rule: "${KESHAV_PROMPTS.pass3Hint}"
+CRITICAL: Give ONLY a Socratic guiding hint. NEVER reveal the full derivation or final answer.
+
+Reader says: ${userQuestion}
+
+Return ONLY valid JSON:
+{ "hint": "concise guiding hint without spoiling the answer" }
+
+PAPER TEXT:
+${paperText.slice(0, 32000)}`;
+}
+
+export function buildPass3RebuildDiffPrompt(reconstruction: string, paperText: string): string {
+  return `Pass 3 Rebuild Comparison rule: "${KESHAV_PROMPTS.pass3RebuildDiff}"
+
+Compare the reader's reconstruction against the paper and return ONLY valid JSON:
+{
+  "leftOut": ["items in the paper that the reader omitted, with §section refs"],
+  "added": ["things the reader assumed or added that the paper does not say, with §section refs"],
+  "notChallenged": ["paper assumptions that went unchallenged, with §section refs"]
+}
+
+READER RECONSTRUCTION:
+${reconstruction}
+
+PAPER TEXT:
+${paperText.slice(0, 36000)}`;
+}
+
+export function buildTriagePrompt(papersList: string, interests: string): string {
+  return `Multi-Paper Triage rule: "${KESHAV_PROMPTS.pass1Triage}"
+Reader's interests and library topics: ${interests || 'Machine Learning, Systems, AI-assisted research'}
+
+PAPERS LIST:
+${papersList.slice(0, 24000)}
+
+Return ONLY valid JSON:
+{
+  "ranked": [{ "title": "string", "score": 95, "reason": "one sentence on relevance" }],
+  "outliers": [{ "title": "string", "reason": "well-cited or intriguing outlier outside reader's usual focus to avoid echo chamber" }]
+}`;
+}
