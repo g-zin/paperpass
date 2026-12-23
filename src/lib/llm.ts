@@ -12,7 +12,7 @@ export interface LLMResponse {
 const VALID_MODEL_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/;
 const MAX_CLI_STDOUT_BYTES = 10 * 1024 * 1024;
 const MAX_CLI_STDERR_BYTES = 64 * 1024;
-const CLI_TIMEOUT_MS = 130_000;
+const CLI_TIMEOUT_MS = 195_000;
 
 /**
  * Resolves the local Antigravity CLI (`agy`) binary path safely.
@@ -144,7 +144,7 @@ async function callAntigravityCLI(
         model,
         '--disable-slash-commands',
         '--print-timeout',
-        '120s',
+        '180s',
       ],
       {
         cwd: os.tmpdir(),
@@ -182,7 +182,7 @@ async function callAntigravityCLI(
     const timer = setTimeout(() => {
       child.kill();
       cleanupStreams();
-      finishReject(new Error('Antigravity CLI timed out after 130 seconds.'));
+      finishReject(new Error('Antigravity CLI timed out after 195 seconds.'));
     }, CLI_TIMEOUT_MS);
 
     child.stdout.on('data', (chunk: Buffer) => {
@@ -246,7 +246,144 @@ async function callAntigravityCLI(
 }
 
 /**
- * Strips optional markdown code fences and parses a JSON payload from model output.
+ * Repairs common LLM JSON formatting slips inside verbatim-quote payloads:
+ * - unescaped double quotes inside string literals (e.g., verbatim `"recheck"` in paper quotes),
+ * - raw unescaped newlines/tabs inside string literals,
+ * - trailing commas before `}` or `]`.
+ */
+export function repairModelJson(input: string): string {
+  let out = '';
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+
+    if (!inString) {
+      if (ch === '"') {
+        inString = true;
+      }
+      out += ch;
+      continue;
+    }
+
+    if (escaped) {
+      out += ch;
+      escaped = false;
+      continue;
+    }
+
+    if (ch === '\\') {
+      out += ch;
+      escaped = true;
+      continue;
+    }
+
+    if (ch === '\n') {
+      out += '\\n';
+      continue;
+    }
+    if (ch === '\r') {
+      out += '\\r';
+      continue;
+    }
+    if (ch === '\t') {
+      out += '\\t';
+      continue;
+    }
+
+    if (ch === '"') {
+      // Look ahead to next non-whitespace character to determine whether this quote closes the string.
+      let j = i + 1;
+      while (j < input.length && /\s/.test(input[j])) j++;
+      const next = j < input.length ? input[j] : '';
+      let isStructuralClose =
+        next === '' || next === ',' || next === '}' || next === ']' || next === ':';
+
+      // Guard against quotes inside verbatim prose followed by a comma/colon (e.g., `"recheck", which` or `"flaky": see`).
+      if (isStructuralClose && (next === ',' || next === ':')) {
+        let k = j + 1;
+        while (k < input.length && /\s/.test(input[k])) k++;
+        const after = k < input.length ? input[k] : '';
+        if (next === ',') {
+          // Valid JSON after a string-value comma must start another value, key, or closing bracket.
+          if (
+            after !== '' &&
+            after !== '"' &&
+            after !== '{' &&
+            after !== '[' &&
+            after !== '}' &&
+            after !== ']' &&
+            !/[-0-9tfn]/.test(after)
+          ) {
+            isStructuralClose = false;
+          } else if (/[a-z]/i.test(after) && !/^(true|false|null)\b/.test(input.slice(k, k + 6))) {
+            isStructuralClose = false;
+          }
+        } else if (next === ':') {
+          // Valid JSON value after a key colon must start with ", {, [, -, digit, true, false, or null.
+          if (
+            after !== '"' &&
+            after !== '{' &&
+            after !== '[' &&
+            !/[-0-9]/.test(after) &&
+            !/^(true|false|null)\b/.test(input.slice(k, k + 6))
+          ) {
+            isStructuralClose = false;
+          }
+        }
+      }
+
+      if (isStructuralClose) {
+        inString = false;
+        out += '"';
+      } else {
+        out += '\\"';
+      }
+      continue;
+    }
+
+    out += ch;
+  }
+
+  // Strip trailing commas before closing } or ] ONLY outside string literals
+  let finalOut = '';
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < out.length; i++) {
+    const ch = out[i];
+    if (inStr) {
+      finalOut += ch;
+      if (esc) {
+        esc = false;
+      } else if (ch === '\\') {
+        esc = true;
+      } else if (ch === '"') {
+        inStr = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      finalOut += ch;
+      continue;
+    }
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < out.length && /\s/.test(out[j])) j++;
+      if (j < out.length && (out[j] === '}' || out[j] === ']')) {
+        continue;
+      }
+    }
+    finalOut += ch;
+  }
+
+  return finalOut;
+}
+
+/**
+ * Strips optional markdown code fences and parses a JSON payload from model output,
+ * falling back to safe structural repair for common LLM escaping issues in verbatim quotes.
  */
 export function parseModelJson<T>(raw: string): T {
   const trimmed = raw.trim();
@@ -255,11 +392,20 @@ export function parseModelJson<T>(raw: string): T {
 
   const firstBrace = candidate.indexOf('{');
   const lastBrace = candidate.lastIndexOf('}');
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    return JSON.parse(candidate.slice(firstBrace, lastBrace + 1)) as T;
-  }
+  const jsonSlice =
+    firstBrace !== -1 && lastBrace > firstBrace
+      ? candidate.slice(firstBrace, lastBrace + 1)
+      : candidate;
 
-  return JSON.parse(candidate) as T;
+  try {
+    return JSON.parse(jsonSlice) as T;
+  } catch (strictErr) {
+    try {
+      return JSON.parse(repairModelJson(jsonSlice)) as T;
+    } catch {
+      throw strictErr;
+    }
+  }
 }
 
 /**

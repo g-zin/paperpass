@@ -46,7 +46,7 @@ export function buildPass1Prompt(paperText: string, libraryTitles: string[]): st
 3. Highlights prompt: "${KESHAV_PROMPTS.pass1Highlights}"
 4. Draft the Five Cs (Category, Context, Correctness, Contributions, Clarity) and a Pass 2 reading plan.
 
-Return ONLY valid JSON with this exact shape:
+Return ONLY strictly valid RFC 8259 JSON (escape any inner double quotes as \\" and never put raw unescaped newlines inside string values). Keep the response focused and well-sized: 6–10 background items, up to 5 references & 5 citing papers, and 12–20 highest-signal verbatim highlights (3–5 per category: research_question, claim, evidence, assumption). Use this exact shape:
 {
   "title": "string",
   "authors": "string",

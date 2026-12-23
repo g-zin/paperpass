@@ -17,6 +17,7 @@ import {
   callBYOKModel,
   extractAntigravityStreamResponse,
   parseModelJson,
+  repairModelJson,
   resolveAntigravityBinary,
 } from '@/lib/llm';
 import {
@@ -54,6 +55,100 @@ describe('parseModelJson', () => {
 
   it('throws on malformed JSON', () => {
     expect(() => parseModelJson('not valid json at all')).toThrow();
+    expect(() => parseModelJson('{"unterminated": "value"')).toThrow();
+    expect(() => parseModelJson('{invalid: unquoted}')).toThrow();
+  });
+
+  it('repairs unescaped double quotes inside verbatim academic quotes', () => {
+    const raw =
+      '{"quote": "Developers issue a "recheck" command for "flaky" builds.", "section": "§I"}';
+    const parsed = parseModelJson<{ quote: string; section: string }>(raw);
+    expect(parsed).toEqual({
+      quote: 'Developers issue a "recheck" command for "flaky" builds.',
+      section: '§I',
+    });
+  });
+
+  it('repairs unescaped inner quotes followed by comma or colon in prose', () => {
+    const raw =
+      '{"quote": "Often called "recheck", which reruns CI and "flaky": see Table I.", "ok": true}';
+    const parsed = parseModelJson<{ quote: string; ok: boolean }>(raw);
+    expect(parsed).toEqual({
+      quote: 'Often called "recheck", which reruns CI and "flaky": see Table I.',
+      ok: true,
+    });
+
+    const proseStartingWithTfn =
+      '{"note": "We call this "recheck", then "flaky", noting "retry": full details follow.", "flag": false}';
+    expect(parseModelJson<{ note: string; flag: boolean }>(proseStartingWithTfn)).toEqual({
+      note: 'We call this "recheck", then "flaky", noting "retry": full details follow.',
+      flag: false,
+    });
+  });
+
+  it('repairs raw unescaped newlines, carriage returns, and tabs inside JSON string values', () => {
+    const raw = '{"quote": "Line one\nLine two\r\n\tIndented", "section": "§2"}';
+    const parsed = parseModelJson<{ quote: string; section: string }>(raw);
+    expect(parsed).toEqual({
+      quote: 'Line one\nLine two\r\n\tIndented',
+      section: '§2',
+    });
+  });
+
+  it('strips trailing commas before } and ] outside strings while preserving ", ]" and ", }" inside strings', () => {
+    const raw =
+      '{"items": ["keep , ] inside", "keep , } inside",], "nested": {"a": 1, "b": true,},}';
+    const parsed = parseModelJson<{ items: string[]; nested: { a: number; b: boolean } }>(raw);
+    expect(parsed).toEqual({
+      items: ['keep , ] inside', 'keep , } inside'],
+      nested: { a: 1, b: true },
+    });
+  });
+
+  it('repairs fenced JSON combining unescaped quotes, raw newlines, and trailing commas', () => {
+    const raw =
+      '```json\n{\n  "highlights": [\n    {"quote": "First "claim"\nSecond line", "section": "§1",},\n  ],\n}\n```';
+    const parsed = parseModelJson<{ highlights: Array<{ quote: string; section: string }> }>(raw);
+    expect(parsed).toEqual({
+      highlights: [{ quote: 'First "claim"\nSecond line', section: '§1' }],
+    });
+  });
+});
+
+describe('repairModelJson', () => {
+  it('escapes unescaped inner quotes while keeping already-escaped quotes and backslashes intact', () => {
+    const input = '{"quote": "Already \\"escaped\\" and "raw" quote with path C:\\\\tmp", "n": 2}';
+    const repaired = repairModelJson(input);
+    expect(JSON.parse(repaired)).toEqual({
+      quote: 'Already "escaped" and "raw" quote with path C:\\tmp',
+      n: 2,
+    });
+  });
+
+  it('preserves valid JSON arrays containing strings followed by primitives or objects', () => {
+    const input = '{"arr": ["a", true, false, null, -3.5, {"k": "v"}, ["x"]]}';
+    expect(JSON.parse(repairModelJson(input))).toEqual({
+      arr: ['a', true, false, null, -3.5, { k: 'v' }, ['x']],
+    });
+  });
+
+  it('escapes control whitespace only inside string literals and preserves formatting outside', () => {
+    const input = '{\n\t"text": "hello\tworld\nnext",\n\t"ok": true,\n}';
+    const repaired = repairModelJson(input);
+    expect(repaired).toContain('"hello\\tworld\\nnext"');
+    expect(JSON.parse(repaired)).toEqual({
+      text: 'hello\tworld\nnext',
+      ok: true,
+    });
+  });
+
+  it('does not strip comma-bracket sequences inside string literals', () => {
+    const input = '{"pattern": "a, ] and b, }", "arr": [1, 2, ]}';
+    const repaired = repairModelJson(input);
+    expect(JSON.parse(repaired)).toEqual({
+      pattern: 'a, ] and b, }',
+      arr: [1, 2],
+    });
   });
 });
 
@@ -153,9 +248,14 @@ describe('Keshav & Ganjali (2026) exact prompts and builders', () => {
   });
 
   it('builds structured prompts incorporating the exact Keshav instructions', () => {
-    expect(buildPass1Prompt('Sample paper text', ['LSTM (1997)'])).toContain(
-      KESHAV_PROMPTS.pass1Highlights
-    );
+    const pass1Prompt = buildPass1Prompt('Sample paper text', ['LSTM (1997)']);
+    expect(pass1Prompt).toContain(KESHAV_PROMPTS.pass1Background);
+    expect(pass1Prompt).toContain(KESHAV_PROMPTS.pass1Context);
+    expect(pass1Prompt).toContain(KESHAV_PROMPTS.pass1Highlights);
+    expect(pass1Prompt).toContain('RFC 8259 JSON');
+    expect(pass1Prompt).toContain('6–10 background items');
+    expect(pass1Prompt).toContain('12–20 highest-signal verbatim highlights');
+    expect(pass1Prompt).toContain('3–5 per category: research_question, claim, evidence, assumption');
     expect(buildPass2QuestionPrompt('§3.2.1', 'Scaled Dot-Product', 'Paper text', 0, '')).toContain(
       "Don't summarize it."
     );
@@ -478,7 +578,7 @@ describe('callBYOKModel with Antigravity CLI provider', () => {
         'gemini-4-carbon-high',
         '--disable-slash-commands',
         '--print-timeout',
-        '120s',
+        '180s',
       ],
       {
         cwd: os.tmpdir(),
