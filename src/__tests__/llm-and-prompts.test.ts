@@ -1,5 +1,24 @@
-import { describe, expect, it, vi } from 'vitest';
-import { callBYOKModel, parseModelJson } from '@/lib/llm';
+import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { ChildProcess } from 'node:child_process';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { spawnMock } = vi.hoisted(() => ({
+  spawnMock: vi.fn(),
+}));
+
+vi.mock('node:child_process', () => ({
+  spawn: spawnMock,
+}));
+
+import {
+  callBYOKModel,
+  extractAntigravityStreamResponse,
+  parseModelJson,
+  resolveAntigravityBinary,
+} from '@/lib/llm';
 import {
   KESHAV_PROMPTS,
   SYSTEM_PRINCIPLES,
@@ -195,13 +214,19 @@ describe('normalizeAndValidatePaperUrl (SSRF protection & arXiv normalization)',
 describe('MODEL_PRESETS and upgraded DEFAULT_MODELS', () => {
   it('defaults each provider to its flagship deep research model', () => {
     expect(DEFAULT_MODELS).toEqual({
+      antigravity: 'gemini-4-neon-high',
       gemini: 'gemini-2.5-pro',
       openai: 'gpt-4o',
       anthropic: 'claude-sonnet-4-5',
     });
   });
 
-  it('defines deep and fast model presets for Gemini, OpenAI, and Anthropic', () => {
+  it('defines deep and fast model presets for Antigravity, Gemini, OpenAI, and Anthropic', () => {
+    expect(MODEL_PRESETS.antigravity.map((p) => p.id)).toEqual([
+      'gemini-4-neon-high',
+      'gemini-4-carbon-high',
+      'gemini-4-hydrogen-high',
+    ]);
     expect(MODEL_PRESETS.gemini.map((p) => p.id)).toEqual(['gemini-2.5-pro', 'gemini-2.5-flash']);
     expect(MODEL_PRESETS.openai.map((p) => p.id)).toEqual(['gpt-4o', 'o3-mini', 'gpt-4o-mini']);
     expect(MODEL_PRESETS.anthropic.map((p) => p.id)).toEqual([
@@ -210,7 +235,7 @@ describe('MODEL_PRESETS and upgraded DEFAULT_MODELS', () => {
       'claude-3-5-haiku-latest',
     ]);
 
-    for (const provider of ['gemini', 'openai', 'anthropic'] as const) {
+    for (const provider of ['antigravity', 'gemini', 'openai', 'anthropic'] as const) {
       const presets = MODEL_PRESETS[provider];
       expect(presets.some((p) => p.id === DEFAULT_MODELS[provider])).toBe(true);
       expect(presets.some((p) => p.tier === 'deep')).toBe(true);
@@ -231,5 +256,346 @@ describe('MODEL_PRESETS and upgraded DEFAULT_MODELS', () => {
     await callBYOKModel({ provider: 'gemini', apiKey: 'test-key', model: '' }, 'prompt');
     expect(String(fetchMock.mock.calls[0][0])).toContain('/models/gemini-2.5-pro:generateContent');
     fetchMock.mockRestore();
+  });
+});
+
+interface MockChildProcess extends EventEmitter {
+  stdout: EventEmitter;
+  stderr: EventEmitter;
+  stdin: EventEmitter & {
+    write: ReturnType<typeof vi.fn>;
+    end: ReturnType<typeof vi.fn>;
+    written: string;
+  };
+  kill: ReturnType<typeof vi.fn>;
+}
+
+function createMockChildProcess(): MockChildProcess {
+  const child = new EventEmitter() as MockChildProcess;
+  child.stdout = new EventEmitter();
+  child.stderr = new EventEmitter();
+  const stdin = new EventEmitter() as MockChildProcess['stdin'];
+  stdin.written = '';
+  stdin.write = vi.fn((chunk: string) => {
+    stdin.written += chunk;
+    return true;
+  });
+  stdin.end = vi.fn();
+  child.stdin = stdin;
+  child.kill = vi.fn();
+  return child;
+}
+
+describe('extractAntigravityStreamResponse', () => {
+  it('extracts final response from a normal result event with status SUCCESS', () => {
+    const stdout = [
+      JSON.stringify({ event: 'session_started', session_id: 'abc' }),
+      JSON.stringify({
+        event: 'step_update',
+        step_update: { step_type: 'agent_response', text_delta: '{"partial":' },
+      }),
+      JSON.stringify({
+        event: 'result',
+        result: { status: 'SUCCESS', response: '  {"ok": true, "answer": 42}  ' },
+      }),
+    ].join('\n');
+
+    expect(extractAntigravityStreamResponse(stdout)).toBe('{"ok": true, "answer": 42}');
+  });
+
+  it('falls back to accumulated agent_response text_delta chunks when result response is absent', () => {
+    const stdout = [
+      JSON.stringify({
+        event: 'step_update',
+        step_update: { step_type: 'thought', text_delta: 'internal thought ignored' },
+      }),
+      JSON.stringify({
+        event: 'step_update',
+        step_update: { step_type: 'agent_response', text_delta: '{"hello": ' },
+      }),
+      JSON.stringify({
+        event: 'step_update',
+        step_update: { step_type: 'agent_response', text_delta: '"world"}' },
+      }),
+      JSON.stringify({
+        event: 'result',
+        result: { status: 'SUCCESS' },
+      }),
+    ].join('\n');
+
+    expect(extractAntigravityStreamResponse(stdout)).toBe('{"hello": "world"}');
+  });
+
+  it('throws a clear error on non-SUCCESS result status with and without explicit error message', () => {
+    const withError = JSON.stringify({
+      event: 'result',
+      result: { status: 'FAILED', error: 'Quota exceeded for model' },
+    });
+    expect(() => extractAntigravityStreamResponse(withError)).toThrow(
+      'Antigravity CLI error: Quota exceeded for model'
+    );
+
+    const withoutError = JSON.stringify({
+      event: 'result',
+      result: { status: 'CANCELLED' },
+    });
+    expect(() => extractAntigravityStreamResponse(withoutError)).toThrow(
+      'Antigravity CLI error: Antigravity CLI finished with status "CANCELLED".'
+    );
+  });
+
+  it('safely ignores malformed NDJSON lines and non-object JSON values', () => {
+    const stdout = [
+      'not json at all',
+      '{broken json',
+      'null',
+      '123',
+      '["array-line"]',
+      JSON.stringify({
+        event: 'result',
+        result: { status: 'SUCCESS', response: '{"clean": true}' },
+      }),
+    ].join('\r\n');
+
+    expect(extractAntigravityStreamResponse(stdout)).toBe('{"clean": true}');
+  });
+
+  it('throws when output is empty or contains no usable response', () => {
+    expect(() => extractAntigravityStreamResponse('')).toThrow(/empty response/i);
+    expect(() => extractAntigravityStreamResponse('   \n\n  ')).toThrow(/empty response/i);
+    expect(() =>
+      extractAntigravityStreamResponse(JSON.stringify({ event: 'heartbeat' }))
+    ).toThrow(/empty response/i);
+  });
+});
+
+describe('resolveAntigravityBinary', () => {
+  const originalCliPath = process.env.ANTIGRAVITY_CLI_PATH;
+  const originalLocalAppData = process.env.LOCALAPPDATA;
+
+  afterEach(() => {
+    if (originalCliPath === undefined) {
+      delete process.env.ANTIGRAVITY_CLI_PATH;
+    } else {
+      process.env.ANTIGRAVITY_CLI_PATH = originalCliPath;
+    }
+    if (originalLocalAppData === undefined) {
+      delete process.env.LOCALAPPDATA;
+    } else {
+      process.env.LOCALAPPDATA = originalLocalAppData;
+    }
+    vi.restoreAllMocks();
+  });
+
+  it('returns trimmed ANTIGRAVITY_CLI_PATH when set', () => {
+    process.env.ANTIGRAVITY_CLI_PATH = '  /custom/bin/agy  ';
+    expect(resolveAntigravityBinary()).toBe('/custom/bin/agy');
+  });
+
+  it('returns LOCALAPPDATA agy.exe path on win32 when present', () => {
+    delete process.env.ANTIGRAVITY_CLI_PATH;
+    process.env.LOCALAPPDATA = 'C:\\Users\\Test\\AppData\\Local';
+    const existsSpy = vi.spyOn(fs, 'existsSync').mockReturnValue(true);
+
+    const resolved = resolveAntigravityBinary();
+    if (process.platform === 'win32') {
+      expect(resolved).toBe(path.join('C:\\Users\\Test\\AppData\\Local', 'agy', 'bin', 'agy.exe'));
+      expect(existsSpy).toHaveBeenCalledWith(
+        path.join('C:\\Users\\Test\\AppData\\Local', 'agy', 'bin', 'agy.exe')
+      );
+    } else {
+      expect(resolved).toBe('agy');
+    }
+  });
+
+  it('falls back to default "agy" when env override is unset and local binary is not found', () => {
+    delete process.env.ANTIGRAVITY_CLI_PATH;
+    vi.spyOn(fs, 'existsSync').mockReturnValue(false);
+    expect(resolveAntigravityBinary()).toBe('agy');
+  });
+});
+
+describe('callBYOKModel with Antigravity CLI provider', () => {
+  const originalVercel = process.env.VERCEL;
+  const originalCliPath = process.env.ANTIGRAVITY_CLI_PATH;
+
+  beforeEach(() => {
+    spawnMock.mockReset();
+    delete process.env.VERCEL;
+    delete process.env.ANTIGRAVITY_CLI_PATH;
+    vi.spyOn(fs, 'existsSync').mockReturnValue(false);
+  });
+
+  afterEach(() => {
+    if (originalVercel === undefined) {
+      delete process.env.VERCEL;
+    } else {
+      process.env.VERCEL = originalVercel;
+    }
+    if (originalCliPath === undefined) {
+      delete process.env.ANTIGRAVITY_CLI_PATH;
+    } else {
+      process.env.ANTIGRAVITY_CLI_PATH = originalCliPath;
+    }
+    vi.restoreAllMocks();
+  });
+
+  it('works with empty apiKey, spawns agy with strict flags and shell: false, streams NDJSON stdin, and parses stdout', async () => {
+    const child = createMockChildProcess();
+    spawnMock.mockImplementation(() => {
+      queueMicrotask(() => {
+        child.stdout.emit(
+          'data',
+          Buffer.from(
+            `${JSON.stringify({
+              event: 'result',
+              result: { status: 'SUCCESS', response: '{"question":"Why?"}' },
+            })}\n`,
+            'utf8'
+          )
+        );
+        child.emit('close', 0);
+      });
+      return child as unknown as ChildProcess;
+    });
+
+    const result = await callBYOKModel(
+      { provider: 'antigravity', apiKey: '', model: 'gemini-4-carbon-high' },
+      'Analyze section 1',
+      'Custom system instructions'
+    );
+
+    expect(result).toEqual({ raw: '{"question":"Why?"}' });
+    expect(spawnMock).toHaveBeenCalledTimes(1);
+    expect(spawnMock).toHaveBeenCalledWith(
+      'agy',
+      [
+        '--input-format',
+        'stream-json',
+        '--output-format',
+        'stream-json',
+        '--model',
+        'gemini-4-carbon-high',
+        '--disable-slash-commands',
+        '--print-timeout',
+        '120s',
+      ],
+      {
+        cwd: os.tmpdir(),
+        shell: false,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+      }
+    );
+
+    expect(child.stdin.write).toHaveBeenCalledTimes(1);
+    expect(child.stdin.end).toHaveBeenCalledTimes(1);
+    expect(child.stdin.written.endsWith('\n')).toBe(true);
+    const stdinPayload = JSON.parse(child.stdin.written.trim()) as {
+      event: string;
+      message: { content: string };
+    };
+    expect(stdinPayload.event).toBe('user');
+    expect(stdinPayload.message.content).toContain('Custom system instructions');
+    expect(stdinPayload.message.content).toContain('Do NOT call any tools');
+    expect(stdinPayload.message.content).toContain('Analyze section 1');
+  });
+
+  it('defaults to DEFAULT_MODELS.antigravity when model is empty or whitespace', async () => {
+    const child = createMockChildProcess();
+    spawnMock.mockImplementation(() => {
+      queueMicrotask(() => {
+        child.stdout.emit(
+          'data',
+          Buffer.from(
+            `${JSON.stringify({
+              event: 'step_update',
+              step_update: { step_type: 'agent_response', text_delta: '{"ok":true}' },
+            })}\n`,
+            'utf8'
+          )
+        );
+        child.emit('close', 0);
+      });
+      return child as unknown as ChildProcess;
+    });
+
+    const result = await callBYOKModel(
+      { provider: 'antigravity', apiKey: '', model: '   ' },
+      'Prompt'
+    );
+
+    expect(result).toEqual({ raw: '{"ok":true}' });
+    expect(spawnMock.mock.calls[0][1]).toContain(DEFAULT_MODELS.antigravity);
+  });
+
+  it('rejects invalid or shell-injection model IDs without spawning a process', async () => {
+    const invalidModels = [
+      '--dangerously-skip-permissions',
+      '-m',
+      'foo; rm -rf /',
+      'gemini 4 neon',
+      'gemini$(whoami)',
+      '../etc/passwd',
+      'a'.repeat(81),
+    ];
+
+    for (const badModel of invalidModels) {
+      await expect(
+        callBYOKModel({ provider: 'antigravity', apiKey: '', model: badModel }, 'hello')
+      ).rejects.toThrow(/Invalid Antigravity model ID/i);
+    }
+
+    expect(spawnMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects when running on Vercel (VERCEL=1) without spawning a process', async () => {
+    process.env.VERCEL = '1';
+
+    await expect(
+      callBYOKModel(
+        { provider: 'antigravity', apiKey: '', model: 'gemini-4-neon-high' },
+        'hello'
+      )
+    ).rejects.toThrow(/only available when running PaperPass locally/i);
+
+    expect(spawnMock).not.toHaveBeenCalled();
+  });
+
+  it('surfaces a helpful error when agy binary is missing (ENOENT)', async () => {
+    const child = createMockChildProcess();
+    spawnMock.mockImplementation(() => {
+      queueMicrotask(() => {
+        const err = new Error('spawn agy ENOENT') as NodeJS.ErrnoException;
+        err.code = 'ENOENT';
+        child.emit('error', err);
+      });
+      return child as unknown as ChildProcess;
+    });
+
+    await expect(
+      callBYOKModel(
+        { provider: 'antigravity', apiKey: '', model: 'gemini-4-neon-high' },
+        'hello'
+      )
+    ).rejects.toThrow(/Antigravity CLI \("agy"\) was not found.*ANTIGRAVITY_CLI_PATH/i);
+  });
+
+  it('surfaces clear errors on non-zero exit codes with stderr details', async () => {
+    const child = createMockChildProcess();
+    spawnMock.mockImplementation(() => {
+      queueMicrotask(() => {
+        child.stderr.emit('data', Buffer.from('Authentication expired. Run agy login.', 'utf8'));
+        child.emit('close', 1);
+      });
+      return child as unknown as ChildProcess;
+    });
+
+    await expect(
+      callBYOKModel(
+        { provider: 'antigravity', apiKey: '', model: 'gemini-4-neon-high' },
+        'hello'
+      )
+    ).rejects.toThrow(/Antigravity CLI exited with code 1: Authentication expired\. Run agy login\./);
   });
 });

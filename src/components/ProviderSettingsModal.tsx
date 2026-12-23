@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { X, KeyRound, ShieldCheck, Sparkles } from 'lucide-react';
+import { X, KeyRound, ShieldCheck, Sparkles, Terminal } from 'lucide-react';
 import { AIProvider, DEFAULT_MODELS, MODEL_PRESETS, ProviderConfig } from '@/lib/types';
 
 interface ProviderSettingsModalProps {
@@ -16,6 +16,11 @@ const PROVIDERS: Array<{ id: AIProvider; label: string; desc: string }> = [
     id: 'demo',
     label: 'Demo Mode',
     desc: 'Zeng et al. (2024) pre-loaded. No key needed.',
+  },
+  {
+    id: 'antigravity',
+    label: 'Antigravity CLI',
+    desc: 'Local agy login (Neon, Carbon, Hydrogen). No key needed.',
   },
   {
     id: 'gemini',
@@ -62,15 +67,17 @@ function ProviderSettingsForm({
     }
   };
 
+  const requiresApiKey = provider !== 'demo' && provider !== 'antigravity';
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (provider !== 'demo' && !apiKey.trim()) {
+    if (requiresApiKey && !apiKey.trim()) {
       setError('Please enter a non-empty API key.');
       return;
     }
     onSave({
       provider,
-      apiKey: provider === 'demo' ? '' : apiKey.trim(),
+      apiKey: requiresApiKey ? apiKey.trim() : '',
       model: provider === 'demo' ? '' : model.trim() || DEFAULT_MODELS[provider],
     });
     onClose();
@@ -78,7 +85,13 @@ function ProviderSettingsForm({
 
   const presets = provider === 'demo' ? [] : MODEL_PRESETS[provider];
   const providerDisplay =
-    provider === 'gemini' ? 'Gemini' : provider === 'openai' ? 'OpenAI' : 'Anthropic';
+    provider === 'gemini'
+      ? 'Gemini'
+      : provider === 'openai'
+        ? 'OpenAI'
+        : provider === 'antigravity'
+          ? 'Antigravity CLI'
+          : 'Anthropic';
 
   return (
     <div
@@ -125,6 +138,7 @@ function ProviderSettingsForm({
                 >
                   <div className="flex items-center gap-1.5 text-sm font-medium">
                     {p.id === 'demo' && <Sparkles className="h-3.5 w-3.5 text-amber-400" />}
+                    {p.id === 'antigravity' && <Terminal className="h-3.5 w-3.5 text-emerald-400" />}
                     <span>{p.label}</span>
                   </div>
                   <p
@@ -178,23 +192,30 @@ function ProviderSettingsForm({
                 />
               </div>
 
-              <div>
-                <label htmlFor="byok-api-key" className="block text-xs font-medium text-stone-600">
-                  API Key
-                </label>
-                <input
-                  id="byok-api-key"
-                  type="password"
-                  value={apiKey}
-                  onChange={(e) => {
-                    setApiKey(e.target.value);
-                    setError(null);
-                  }}
-                  placeholder={`Paste your ${providerDisplay} API key`}
-                  required
-                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 font-mono text-xs text-stone-900 focus:border-stone-900 focus:outline-none"
-                />
-              </div>
+              {requiresApiKey ? (
+                <div>
+                  <label htmlFor="byok-api-key" className="block text-xs font-medium text-stone-600">
+                    API Key
+                  </label>
+                  <input
+                    id="byok-api-key"
+                    type="password"
+                    value={apiKey}
+                    onChange={(e) => {
+                      setApiKey(e.target.value);
+                      setError(null);
+                    }}
+                    placeholder={`Paste your ${providerDisplay} API key`}
+                    required
+                    className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 font-mono text-xs text-stone-900 focus:border-stone-900 focus:outline-none"
+                  />
+                </div>
+              ) : (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
+                  Uses your signed-in local <code className="font-mono font-semibold">agy</code> CLI
+                  session—no API key required. Works when running locally (<code className="font-mono">npm run dev</code>).
+                </div>
+              )}
 
               {error && <p className="text-xs font-medium text-rose-700">{error}</p>}
             </div>

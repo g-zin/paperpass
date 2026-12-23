@@ -11,6 +11,7 @@ import {
   Sparkles,
   SlidersHorizontal,
   ChevronDown,
+  Terminal,
 } from 'lucide-react';
 import { ProviderConfig } from '@/lib/types';
 import { PaperPassLogo } from './PaperPassLogo';
@@ -186,11 +187,19 @@ export function TopBar({
           >
             {providerConfig.provider === 'demo' ? (
               <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+            ) : providerConfig.provider === 'antigravity' ? (
+              <Terminal className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
             ) : (
               <KeyRound className="h-3.5 w-3.5 shrink-0 text-stone-600" />
             )}
-            <span className="hidden max-w-[120px] truncate sm:inline">{providerLabel}</span>
-            <span className="sm:hidden">{providerConfig.provider === 'demo' ? 'Demo' : 'BYOK'}</span>
+            <span className="hidden max-w-[140px] truncate sm:inline">{providerLabel}</span>
+            <span className="sm:hidden">
+              {providerConfig.provider === 'demo'
+                ? 'Demo'
+                : providerConfig.provider === 'antigravity'
+                  ? 'AGY'
+                  : 'BYOK'}
+            </span>
           </button>
         </div>
       </div>

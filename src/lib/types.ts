@@ -1,4 +1,4 @@
-export type AIProvider = 'demo' | 'gemini' | 'openai' | 'anthropic';
+export type AIProvider = 'demo' | 'antigravity' | 'gemini' | 'openai' | 'anthropic';
 
 export interface ProviderConfig {
   provider: AIProvider;
@@ -204,6 +204,11 @@ export interface ModelPreset {
 }
 
 export const MODEL_PRESETS: Record<Exclude<AIProvider, 'demo'>, ModelPreset[]> = {
+  antigravity: [
+    { id: 'gemini-4-neon-high', label: 'Gemini Neon High (Deep Research)', tier: 'deep' },
+    { id: 'gemini-4-carbon-high', label: 'Gemini Carbon High (Frontier)', tier: 'deep' },
+    { id: 'gemini-4-hydrogen-high', label: 'Gemini Hydrogen High (Fast)', tier: 'fast' },
+  ],
   gemini: [
     { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Deep Research)', tier: 'deep' },
     { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Fast)', tier: 'fast' },
@@ -221,6 +226,7 @@ export const MODEL_PRESETS: Record<Exclude<AIProvider, 'demo'>, ModelPreset[]> =
 };
 
 export const DEFAULT_MODELS: Record<Exclude<AIProvider, 'demo'>, string> = {
+  antigravity: 'gemini-4-neon-high',
   gemini: 'gemini-2.5-pro',
   openai: 'gpt-4o',
   anthropic: 'claude-sonnet-4-5',

@@ -278,4 +278,45 @@ describe('PaperPassWorkspace UI integration', () => {
     expect(screen.queryByRole('heading', { name: /Model & API Key/i })).not.toBeInTheDocument();
     expect(screen.getByTitle('Change AI Model or API Key')).toHaveTextContent('claude-opus-4-1');
   });
+
+  it('supports selecting Antigravity CLI, switching presets, saving without API key, and displaying model in TopBar', () => {
+    render(<PaperPassWorkspace />);
+
+    fireEvent.click(screen.getByTitle('Change AI Model or API Key'));
+    expect(screen.getByRole('heading', { name: /Model & API Key/i })).toBeInTheDocument();
+
+    // Select Antigravity CLI -> defaults to gemini-4-neon-high and hides API key input
+    fireEvent.click(screen.getByRole('button', { name: /Antigravity CLI/i }));
+    const modelInput = screen.getByLabelText(/Model ID/i) as HTMLInputElement;
+    expect(modelInput.value).toBe('gemini-4-neon-high');
+    expect(screen.queryByLabelText(/^API Key$/i)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/Paste your .* API key/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/no API key required/i)).toBeInTheDocument();
+
+    // Switch between Antigravity presets
+    fireEvent.click(screen.getByRole('button', { name: /Gemini Carbon High \(Frontier\)/i }));
+    expect(modelInput.value).toBe('gemini-4-carbon-high');
+
+    fireEvent.click(screen.getByRole('button', { name: /Gemini Hydrogen High \(Fast\)/i }));
+    expect(modelInput.value).toBe('gemini-4-hydrogen-high');
+
+    // Saving works WITHOUT an API key and persists cleanly with empty apiKey
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+    expect(screen.queryByRole('heading', { name: /Model & API Key/i })).not.toBeInTheDocument();
+
+    const providerBtn = screen.getByTitle('Change AI Model or API Key');
+    expect(providerBtn).toHaveTextContent('gemini-4-hydrogen-high');
+    expect(providerBtn).toHaveTextContent('AGY');
+
+    const stored = JSON.parse(localStorage.getItem('paperpass_provider_v1') || '{}') as {
+      provider?: string;
+      apiKey?: string;
+      model?: string;
+    };
+    expect(stored).toEqual({
+      provider: 'antigravity',
+      apiKey: '',
+      model: 'gemini-4-hydrogen-high',
+    });
+  });
 });

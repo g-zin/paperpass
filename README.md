@@ -47,6 +47,7 @@ Read each section right inside the app. Once you finish, hide the text and answe
 
 4. **Extras (under `Tools`)**
    - **Demo Mode:** Pre-loaded with Zeng et al. (*IEEE Software*, 2024) so you can try everything right away without an API key
+   - **Local Antigravity CLI (`agy`):** When running locally (`npm run dev`), select **Antigravity CLI** in Model settings to use your signed-in Antigravity models (`gemini-4-neon-high`, `gemini-4-carbon-high`, `gemini-4-hydrogen-high`) with no API key required.
    - **Bring Your Own Key:** Works with Google Gemini (`gemini-2.5-pro` / `flash`), OpenAI (`gpt-4o` / `o3-mini`), and Anthropic (`claude-sonnet-4-5` / `opus-4-1`). Keys stay in your browser's `localStorage` only.
    - **reMarkable Paper Pro & E-Ink:** Export a 4-color PDF (cover sheet + highlights + original paper), import annotated PDFs back, or switch on high-contrast E-Ink mode.
    - **Paper Triage:** Paste a list of conference titles to rank what to read first plus 5 wildcard outliers outside your usual topics.
