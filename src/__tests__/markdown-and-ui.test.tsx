@@ -13,6 +13,7 @@ import {
   generatePass2Markdown,
 } from '@/lib/markdown-export';
 import { Pass2Data } from '@/lib/types';
+import { Pass1View } from '@/components/Pass1View';
 import { PaperPassWorkspace } from '@/components/PaperPassWorkspace';
 
 afterEach(() => {
@@ -89,6 +90,151 @@ describe('Obsidian Markdown exporters', () => {
       nuggets: DEMO_PASS3.nuggets.map((n) => ({ ...n, status: 'proposed' })),
     });
     expect(emptyMd).toContain('No nuggets marked as kept yet');
+  });
+
+  it('normalizes legacy § / §§ references to Sec. / Secs. in Pass 1, Pass 2, and Nuggets Markdown exports', () => {
+    const pass1WithSymbols = {
+      ...DEMO_PASS1,
+      fiveCs: {
+        ...DEMO_PASS1.fiveCs,
+        contributions: 'Evaluates CI alignment across §III–§IV and §II-A.',
+      },
+      highlights: [
+        {
+          id: 'hl-sym',
+          category: 'evidence' as const,
+          quote: 'Results in §§3–4 show strong PA alignment.',
+          section: '§III',
+        },
+      ],
+      readingPlan: {
+        questions: ['How does §II-A filter repos?'],
+        lookups: ['Check Sec. §IV metrics'],
+      },
+    };
+    const md1 = generatePass1Markdown(DEMO_PAPER, pass1WithSymbols);
+    expect(md1).not.toContain('§');
+    expect(md1).toContain('Secs. III–IV and Sec. II-A');
+    expect(md1).toContain('(Sec. III)');
+    expect(md1).toContain('Secs. 3–4');
+    expect(md1).toContain('Sec. IV metrics');
+
+    const pass2WithSymbols: Pass2Data = {
+      sectionsRead: ['sec-1'],
+      activeSectionId: 'sec-1',
+      qaHistory: [
+        {
+          id: 'q1',
+          sectionId: 'sec-1',
+          sectionLabel: '§I',
+          role: 'ai',
+          content: 'What happens in §II-A–§II-D?',
+          quote: 'Quoted from §II-A.',
+          location: '§II-A',
+        },
+      ],
+      connections: [],
+      userSummary: '',
+      checkedSummary: [
+        {
+          sentence: 'PA aligns better.',
+          citation: '§III–§IV',
+          flag: '(!) AI: Check §V threats.',
+        },
+      ],
+    };
+    const md2 = generatePass2Markdown(DEMO_PAPER, pass2WithSymbols);
+    expect(md2).not.toContain('§');
+    expect(md2).toContain('AI (Sec. I)');
+    expect(md2).toContain('Secs. II-A–II-D');
+    expect(md2).toContain('[Secs. III–IV]');
+    expect(md2).toContain('Sec. V threats');
+
+    const pass3WithSymbols = {
+      ...DEMO_PASS3,
+      nuggets: [
+        {
+          ...DEMO_PASS3.nuggets[0],
+          status: 'kept' as const,
+          sourceRef: '[[Zeng 2024]] §III–§IV',
+          synthesis: 'Demonstrated in §III.',
+        },
+      ],
+    };
+    const md3 = generateNuggetsMarkdown(DEMO_PAPER, pass3WithSymbols);
+    expect(md3).not.toContain('§');
+    expect(md3).toContain('Source: [[Zeng 2024]] Secs. III–IV');
+    expect(md3).toContain('Demonstrated in Sec. III.');
+  });
+});
+
+describe('Pass1View PDF-resilient highlighting & Sec. formatting', () => {
+  it('renders inline <mark> highlights on wrapped/hyphenated/ligature PDF text, reports unmatched quotes, and strips § badges', () => {
+    const pdfPaper = {
+      ...DEMO_PAPER,
+      rawText: [
+        'Abstract',
+        'We ﬁnd that automat-\nically detected “flaky” builds undermine developer trust across non-\ndeterministic CI runs.',
+        '',
+        'Section 1 Introduction',
+        'Our evaluation replays failing commits\nunder rule-based and learned accelerators.',
+      ].join('\n'),
+    };
+    const pdfPass1 = {
+      ...DEMO_PASS1,
+      highlights: [
+        {
+          id: 'hl-pdf-1',
+          category: 'evidence' as const,
+          quote:
+            'We find that automatically detected "flaky" builds undermine developer trust across non-deterministic CI runs.',
+          section: '§I',
+        },
+        {
+          id: 'hl-pdf-2',
+          category: 'claim' as const,
+          quote: 'Our evaluation replays failing commits under rule-based and learned accelerators.',
+          section: '§II-A–§II-D',
+        },
+        {
+          id: 'hl-missing',
+          category: 'assumption' as const,
+          quote: 'This assumption sentence was paraphrased and is absent from the extracted PDF text.',
+          section: '§IV',
+        },
+      ],
+    };
+
+    const { container } = render(
+      <Pass1View
+        paper={pdfPaper}
+        pass1={pdfPass1}
+        verifiedCs={{}}
+        onToggleVerifyC={vi.fn()}
+        onUpdatePass1={vi.fn()}
+        onProceedToPass2={vi.fn()}
+        onExportMarkdown={vi.fn()}
+      />
+    );
+
+    // Navigate to Step 3: Highlights
+    fireEvent.click(screen.getByRole('button', { name: /3\s*Highlights/i }));
+    expect(screen.getByRole('heading', { name: /4-Color Verbatim Highlights/i })).toBeInTheDocument();
+
+    // Verify matched count readout (2 of 3 matched inline)
+    expect(screen.getByText(/2 of 3/i)).toBeInTheDocument();
+
+    // Verify inline <mark> spans rendered with normalized Sec. / Secs. titles (no §)
+    const marks = container.querySelectorAll('mark');
+    expect(marks).toHaveLength(2);
+    expect(marks[0].textContent).toContain('automat-\nically');
+    expect(marks[0].getAttribute('title')).toBe('Evidence (Sec. I)');
+    expect(marks[1].getAttribute('title')).toBe('Claim (Secs. II-A–II-D)');
+
+    // Verify unmatched quote fallback box shows Sec. IV without §
+    expect(screen.getByText(/1 quote not matched verbatim in the extracted text/i)).toBeInTheDocument();
+    expect(screen.getByText('Sec. IV')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('§');
   });
 });
 

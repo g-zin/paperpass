@@ -1,4 +1,5 @@
 import { PaperDocument, Pass1Data, Pass2Data, Pass3Data } from './types';
+import { formatSectionRefs } from './text-format';
 
 /**
  * Generates Obsidian-compatible Markdown matching Keshav & Ganjali (2026) templates.
@@ -9,7 +10,7 @@ export function generatePass1Markdown(paper: PaperDocument, pass1: Pass1Data): s
     .map((p) => `[[${p.title}]]`)
     .join(', ');
 
-  return `# ${paper.authors.split(',')[0].trim()} ${paper.year} - ${paper.title}
+  return formatSectionRefs(`# ${paper.authors.split(',')[0].trim()} ${paper.year} - ${paper.title}
 Source: ${paper.sourceUrl || 'Uploaded PDF'}  Read: ${today}  Decision: ${pass1.decision}
 
 ## Five Cs
@@ -28,7 +29,7 @@ ${pass1.highlights.map((h) => `- **[${h.category.toUpperCase()}]** (${h.section}
 ## Reading plan for Pass 2
 ${pass1.readingPlan.questions.map((q) => `- Q: ${q}`).join('\n')}
 ${pass1.readingPlan.lookups.map((l) => `- Look up: ${l}`).join('\n')}
-`;
+`);
 }
 
 export function generatePass2Markdown(paper: PaperDocument, pass2: Pass2Data): string {
@@ -58,7 +59,7 @@ export function generatePass2Markdown(paper: PaperDocument, pass2: Pass2Data): s
     )
     .join('\n');
 
-  return `# ${paper.authors.split(',')[0].trim()} ${paper.year} - Pass 2
+  return formatSectionRefs(`# ${paper.authors.split(',')[0].trim()} ${paper.year} - Pass 2
 Source: [[${paper.title}]]  Read: ${today}
 
 ## Q&A
@@ -69,7 +70,7 @@ ${summaryLines}
 
 ## Connections
 ${connLines || '- (No connections compared yet.)'}
-`;
+`);
 }
 
 export function generateNuggetsMarkdown(paper: PaperDocument, pass3: Pass3Data): string {
@@ -78,25 +79,27 @@ export function generateNuggetsMarkdown(paper: PaperDocument, pass3: Pass3Data):
     return `# Nuggets — ${paper.title}\n\n*(No nuggets marked as kept yet.)*\n`;
   }
 
-  return keptNuggets
-    .map((n) => {
-      const acceptedLinks = pass3.links.filter(
-        (l) => l.nuggetId === n.id && l.status === 'accepted'
-      );
-      const linkSection =
-        acceptedLinks.length > 0
-          ? `\n## Accepted Links\n${acceptedLinks
-              .map((l) => `- -> ${l.targetTitle}: **${l.relation}** — ${l.explanation}`)
-              .join('\n')}`
-          : '';
+  return formatSectionRefs(
+    keptNuggets
+      .map((n) => {
+        const acceptedLinks = pass3.links.filter(
+          (l) => l.nuggetId === n.id && l.status === 'accepted'
+        );
+        const linkSection =
+          acceptedLinks.length > 0
+            ? `\n## Accepted Links\n${acceptedLinks
+                .map((l) => `- -> ${l.targetTitle}: **${l.relation}** — ${l.explanation}`)
+                .join('\n')}`
+            : '';
 
-      return `# ${n.title}
+        return `# ${n.title}
 Source: ${n.sourceRef}
 
 > "${n.quote}"
 
 ${n.synthesis}${linkSection}
 `;
-    })
-    .join('\n---\n\n');
+      })
+      .join('\n---\n\n')
+  );
 }

@@ -22,6 +22,7 @@ import {
   ProviderConfig,
   QUESTION_LADDER,
 } from '@/lib/types';
+import { formatSectionRefs } from '@/lib/text-format';
 
 interface Pass2ViewProps {
   paper: PaperDocument;
@@ -345,6 +346,7 @@ export function Pass2View({
                     <button
                       key={sec.id}
                       type="button"
+                      title={`${formatSectionRefs(sec.label)} — ${sec.title}`}
                       onClick={() => handleSelectSection(sec.id)}
                       className={`flex w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left text-sm transition-colors ${
                         selected
@@ -353,7 +355,9 @@ export function Pass2View({
                       }`}
                     >
                       <span className="truncate">
-                        <span className="mr-1.5 font-mono text-xs opacity-70">{sec.label}</span>
+                        <span className="mr-1.5 font-mono text-xs opacity-70">
+                          {formatSectionRefs(sec.label)}
+                        </span>
                         {sec.title}
                       </span>
                       {read ? (
@@ -391,7 +395,9 @@ export function Pass2View({
             <div className="flex flex-col lg:col-span-8">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-4">
                 <div>
-                  <span className="font-mono text-xs text-stone-400">{activeSection?.label}</span>
+                  <span className="font-mono text-xs text-stone-400">
+                    {formatSectionRefs(activeSection?.label || '')}
+                  </span>
                   <h2 className="font-serif text-xl font-semibold text-stone-900">
                     {activeSection?.title}
                   </h2>
@@ -425,7 +431,7 @@ export function Pass2View({
                   {/* Inline Section Reader */}
                   <div className="rounded-xl border border-stone-200 bg-[#FFFEFC] p-6">
                     <p className="font-mono text-[11px] font-medium text-stone-400 uppercase">
-                      Reading Pane · {activeSection?.label}
+                      Reading Pane · {formatSectionRefs(activeSection?.label || '')}
                     </p>
                     <p className="mt-3 font-serif text-[16px] leading-8 text-stone-800">
                       {activeSection?.excerpt}
@@ -447,7 +453,7 @@ export function Pass2View({
                       ) : (
                         <CheckCircle2 className="h-4 w-4 text-emerald-400" />
                       )}
-                      I&apos;ve read {activeSection?.label} — Hide Text &amp; Ask Question
+                      I&apos;ve read {formatSectionRefs(activeSection?.label || '')} — Hide Text &amp; Ask Question
                     </button>
                   </div>
                 </div>
@@ -456,7 +462,7 @@ export function Pass2View({
                   {peekText && (
                     <div className="mt-4 rounded-xl border border-stone-200 bg-[#FFFEFC] p-4">
                       <p className="font-mono text-[11px] font-medium text-stone-400 uppercase">
-                        Reading Pane · {activeSection?.label}
+                        Reading Pane · {formatSectionRefs(activeSection?.label || '')}
                       </p>
                       <p className="mt-2 font-serif text-sm leading-7 text-stone-700">
                         {activeSection?.excerpt}
@@ -486,12 +492,12 @@ export function Pass2View({
                             </span>
                           )}
                         </div>
-                        <p className="mt-1.5">{msg.content}</p>
+                        <p className="mt-1.5">{formatSectionRefs(msg.content)}</p>
                         {msg.quote && (
                           <blockquote className="mt-3 border-l-2 border-stone-300 pl-3 font-serif text-sm italic text-stone-600">
                             &ldquo;{msg.quote}&rdquo;{' '}
                             <span className="font-mono text-xs not-italic text-stone-400">
-                              ({msg.location || msg.sectionLabel})
+                              ({formatSectionRefs(msg.location || msg.sectionLabel)})
                             </span>
                           </blockquote>
                         )}
@@ -581,15 +587,17 @@ export function Pass2View({
                         {conn.relation.replace(/_/g, ' ')}
                       </span>
                     </div>
-                    <p className="mt-2 text-sm leading-relaxed text-stone-600">{conn.explanation}</p>
+                    <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                      {formatSectionRefs(conn.explanation)}
+                    </p>
                     <div className="mt-3 grid grid-cols-1 gap-3 border-t border-stone-200/70 pt-3 font-serif text-sm text-stone-600 md:grid-cols-2">
                       <p>
                         <span className="block font-sans text-xs font-medium text-stone-400">Related paper</span>
-                        {conn.otherPaperQuote}
+                        {formatSectionRefs(conn.otherPaperQuote)}
                       </p>
                       <p>
                         <span className="block font-sans text-xs font-medium text-stone-400">This paper</span>
-                        {conn.currentPaperQuote}
+                        {formatSectionRefs(conn.currentPaperQuote)}
                       </p>
                     </div>
                   </div>
@@ -652,13 +660,13 @@ export function Pass2View({
                     <span className="text-stone-900">{item.sentence}</span>{' '}
                     {item.citation && (
                       <span className="whitespace-nowrap rounded bg-stone-200/80 px-1.5 py-0.5 font-mono text-xs text-stone-600">
-                        [{item.citation}]
+                        [{formatSectionRefs(item.citation)}]
                       </span>
                     )}
                     {item.flag && (
                       <div className="mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-900">
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        <span>{item.flag}</span>
+                        <span>{formatSectionRefs(item.flag)}</span>
                       </div>
                     )}
                   </div>

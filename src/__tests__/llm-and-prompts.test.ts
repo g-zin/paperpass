@@ -24,9 +24,11 @@ import {
   KESHAV_PROMPTS,
   SYSTEM_PRINCIPLES,
   buildPass1Prompt,
+  buildPass2ConnectionsPrompt,
   buildPass2EvaluatePrompt,
   buildPass2QuestionPrompt,
   buildPass3HintPrompt,
+  buildPass3InsightsPrompt,
   buildPass3RebuildDiffPrompt,
   buildSummaryCheckPrompt,
   buildTriagePrompt,
@@ -268,6 +270,25 @@ describe('Keshav & Ganjali (2026) exact prompts and builders', () => {
     );
     expect(buildPass3RebuildDiffPrompt('My model.', 'Text')).toContain('notChallenged');
     expect(buildTriagePrompt('Paper A\nPaper B', 'Systems')).toContain('outliers');
+  });
+
+  it('uses plain Sec./Secs. notation (never §) across prompt JSON schemas and system instructions', () => {
+    expect(SYSTEM_PRINCIPLES).toContain('Sec. X');
+    expect(SYSTEM_PRINCIPLES).toContain('Always write "Sec." or "Secs."');
+
+    const schemaPrompts = [
+      buildPass1Prompt('Paper text', ['Prior (2022)']),
+      buildPass2EvaluatePrompt('Sec. 3.2', 'Why?', 'Answer', 'Paper text'),
+      buildSummaryCheckPrompt('Summary.', 'Paper text'),
+      buildPass2ConnectionsPrompt('Paper text', ['Prior (2022)']),
+      buildPass3RebuildDiffPrompt('Model.', 'Paper text'),
+      buildPass3InsightsPrompt('Paper text', 'Notes', ['Prior (2022)']),
+    ];
+
+    for (const prompt of schemaPrompts) {
+      expect(prompt).toContain('Sec.');
+      expect(prompt).not.toContain('§');
+    }
   });
 });
 

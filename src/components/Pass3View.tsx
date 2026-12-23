@@ -18,6 +18,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { PaperDocument, Pass3Data, ProviderConfig } from '@/lib/types';
+import { formatSectionRefs } from '@/lib/text-format';
 
 interface Pass3ViewProps {
   paper: PaperDocument;
@@ -402,7 +403,7 @@ export function Pass3View({
                   </h3>
                   <ul className="mt-2.5 space-y-2 text-sm text-stone-800">
                     {pass3.rebuildDiff.leftOut.map((item, i) => (
-                      <li key={i}>• {item}</li>
+                      <li key={i}>• {formatSectionRefs(item)}</li>
                     ))}
                   </ul>
                 </div>
@@ -412,7 +413,7 @@ export function Pass3View({
                   </h3>
                   <ul className="mt-2.5 space-y-2 text-sm text-stone-800">
                     {pass3.rebuildDiff.added.map((item, i) => (
-                      <li key={i}>• {item}</li>
+                      <li key={i}>• {formatSectionRefs(item)}</li>
                     ))}
                   </ul>
                 </div>
@@ -422,7 +423,7 @@ export function Pass3View({
                   </h3>
                   <ul className="mt-2.5 space-y-2 text-sm text-stone-800">
                     {pass3.rebuildDiff.notChallenged.map((item, i) => (
-                      <li key={i}>• {item}</li>
+                      <li key={i}>• {formatSectionRefs(item)}</li>
                     ))}
                   </ul>
                 </div>
@@ -471,7 +472,9 @@ export function Pass3View({
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <h3 className="text-sm font-semibold text-stone-900">{n.title}</h3>
-                          <p className="font-mono text-[11px] text-stone-400">{n.sourceRef}</p>
+                          <p className="font-mono text-[11px] text-stone-400">
+                            {formatSectionRefs(n.sourceRef)}
+                          </p>
                         </div>
                         <div className="flex gap-1">
                           <button

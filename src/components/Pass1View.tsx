@@ -23,8 +23,8 @@ import {
   HighlightCategory,
   PaperDocument,
   Pass1Data,
-  PaperHighlight,
 } from '@/lib/types';
+import { formatSectionRefs, segmentHighlightedText } from '@/lib/text-format';
 
 interface Pass1ViewProps {
   paper: PaperDocument;
@@ -114,63 +114,6 @@ const FIVE_C_META: Array<{
 ];
 
 /**
- * Splits a paper text paragraph into normal spans and highlighted <mark> spans
- * matching the 4-color highlights so it reads like a human-highlighted PDF.
- */
-function renderHighlightedParagraph(
-  paragraph: string,
-  highlights: PaperHighlight[],
-  filter: HighlightCategory | 'all'
-) {
-  const activeHighlights =
-    filter === 'all' ? highlights : highlights.filter((h) => h.category === filter);
-
-  type Segment = { text: string; highlight?: PaperHighlight };
-  let segments: Segment[] = [{ text: paragraph }];
-
-  for (const hl of activeHighlights) {
-    const snippet = hl.quote.replace(/\.\.\.$/, '').trim();
-    if (snippet.length < 12) continue;
-
-    const nextSegments: Segment[] = [];
-    for (const seg of segments) {
-      if (seg.highlight) {
-        nextSegments.push(seg);
-        continue;
-      }
-      const idx = seg.text.toLowerCase().indexOf(snippet.toLowerCase());
-      if (idx === -1) {
-        nextSegments.push(seg);
-      } else {
-        if (idx > 0) nextSegments.push({ text: seg.text.slice(0, idx) });
-        nextSegments.push({
-          text: seg.text.slice(idx, idx + snippet.length),
-          highlight: hl,
-        });
-        if (idx + snippet.length < seg.text.length) {
-          nextSegments.push({ text: seg.text.slice(idx + snippet.length) });
-        }
-      }
-    }
-    segments = nextSegments;
-  }
-
-  return segments.map((seg, i) => {
-    if (!seg.highlight) return <React.Fragment key={i}>{seg.text}</React.Fragment>;
-    const meta = HIGHLIGHT_META[seg.highlight.category] ?? HIGHLIGHT_META.claim;
-    return (
-      <mark
-        key={i}
-        title={`${meta.label} (${seg.highlight.section})`}
-        className={`rounded-xs px-1 py-0.5 font-normal ${meta.markBg}`}
-      >
-        {seg.text}
-      </mark>
-    );
-  });
-}
-
-/**
  * Builds a concise, high-hit Google Scholar query (avoids over-specific multi-citation strings).
  */
 export function buildScholarUrl(concept: string, source?: string): string {
@@ -234,15 +177,52 @@ export function Pass1View({
     });
   };
 
-  const filteredHighlights =
-    hlFilter === 'all'
-      ? pass1.highlights
-      : pass1.highlights.filter((h) => h.category === hlFilter);
+  const filteredHighlights = useMemo(
+    () =>
+      hlFilter === 'all'
+        ? pass1.highlights
+        : pass1.highlights.filter((h) => h.category === hlFilter),
+    [hlFilter, pass1.highlights]
+  );
 
   const paragraphs = useMemo(
     () => paper.rawText.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean),
     [paper.rawText]
   );
+
+  const documentHighlightAnalysis = useMemo(() => {
+    if (step !== 3 || hlViewMode !== 'document') {
+      return {
+        renderedParagraphs: [] as Array<{
+          isHeading: boolean;
+          heading: string;
+          segments: Array<{ text: string; highlight?: (typeof filteredHighlights)[number] }>;
+        }>,
+        matchedCount: 0,
+        unmatched: [] as typeof filteredHighlights,
+      };
+    }
+
+    const matched = new Set<string>();
+    const renderedParagraphs = paragraphs.map((para) => {
+      const [firstLine, ...rest] = para.split('\n');
+      const isHeading =
+        firstLine.length <= 90 &&
+        /^(Abstract\b|Section\s+(?:\d+|[IVX]+(?:-[A-Z])?)\b)/i.test(firstLine);
+      if (isHeading) {
+        const bodyText = rest.join('\n');
+        const { segments, matchedIds } = segmentHighlightedText(bodyText, filteredHighlights);
+        matchedIds.forEach((id) => matched.add(id));
+        return { isHeading: true as const, heading: formatSectionRefs(firstLine), segments };
+      }
+      const { segments, matchedIds } = segmentHighlightedText(para, filteredHighlights);
+      matchedIds.forEach((id) => matched.add(id));
+      return { isHeading: false as const, heading: '', segments };
+    });
+
+    const unmatched = filteredHighlights.filter((h) => !matched.has(h.id));
+    return { renderedParagraphs, matchedCount: matched.size, unmatched };
+  }, [step, hlViewMode, paragraphs, filteredHighlights]);
 
   const markedCount = pass1.background.filter((b) => b.status !== 'unmarked').length;
   const verifiedCount = Object.values(verifiedCs).filter(Boolean).length;
@@ -338,9 +318,11 @@ export function Pass1View({
                           </span>
                         )}
                       </div>
-                      <p className="mt-1 text-sm leading-relaxed text-stone-600">{item.definition}</p>
+                      <p className="mt-1 text-sm leading-relaxed text-stone-600">
+                        {formatSectionRefs(item.definition)}
+                      </p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs">
-                        <span className="text-stone-400">{item.source}</span>
+                        <span className="text-stone-400">{formatSectionRefs(item.source)}</span>
                         {isLookup && (
                           <a
                             href={scholarUrl}
@@ -708,27 +690,84 @@ export function Pass1View({
             </div>
 
             {hlViewMode === 'document' ? (
-              <div className="mt-6 rounded-xl border border-stone-200 bg-[#FFFEFC] p-6 shadow-inner sm:p-8">
-                <div className="mx-auto max-w-3xl space-y-4 font-serif text-[15.5px] leading-8 text-stone-800">
-                  {paragraphs.map((para, idx) => {
-                    const isHeading = /^(Abstract|Section\s+(?:\d+|[IVX]+(?:-[A-Z])?))/i.test(para);
-                    if (isHeading) {
-                      const [firstLine, ...rest] = para.split('\n');
-                      return (
-                        <div key={idx} className="space-y-1.5 pt-2 first:pt-0">
-                          <h3 className="font-sans text-sm font-semibold tracking-wide text-stone-900">
-                            {firstLine}
-                          </h3>
-                          {rest.length > 0 && (
-                            <p>{renderHighlightedParagraph(rest.join(' '), pass1.highlights, hlFilter)}</p>
-                          )}
-                        </div>
-                      );
-                    }
-                    return (
-                      <p key={idx}>{renderHighlightedParagraph(para, pass1.highlights, hlFilter)}</p>
-                    );
-                  })}
+              <div className="mt-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
+                  <span>
+                    Showing{' '}
+                    <strong className="text-stone-800">
+                      {documentHighlightAnalysis.matchedCount} of {filteredHighlights.length}
+                    </strong>{' '}
+                    highlights inline in the paper text.
+                  </span>
+                  {documentHighlightAnalysis.unmatched.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setHlViewMode('list')}
+                      className="font-medium text-blue-700 hover:underline"
+                    >
+                      View all {filteredHighlights.length} in Quote List →
+                    </button>
+                  )}
+                </div>
+
+                {documentHighlightAnalysis.unmatched.length > 0 && (
+                  <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-4">
+                    <p className="text-xs font-semibold text-amber-900">
+                      {documentHighlightAnalysis.unmatched.length} quote
+                      {documentHighlightAnalysis.unmatched.length === 1 ? '' : 's'} not matched
+                      verbatim in the extracted text:
+                    </p>
+                    <div className="mt-2.5 space-y-2">
+                      {documentHighlightAnalysis.unmatched.map((hl) => {
+                        const meta = HIGHLIGHT_META[hl.category] ?? HIGHLIGHT_META.claim;
+                        return (
+                          <blockquote
+                            key={hl.id}
+                            className={`rounded-lg border border-stone-200/80 border-l-4 p-3 text-sm ${meta.border} ${meta.bg}`}
+                          >
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className={`font-semibold ${meta.text}`}>{meta.label}</span>
+                              <span className="font-mono text-stone-600">
+                                {formatSectionRefs(hl.section)}
+                              </span>
+                            </div>
+                            <p className="mt-1 font-serif text-stone-900">&ldquo;{hl.quote}&rdquo;</p>
+                          </blockquote>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="rounded-xl border border-stone-200 bg-[#FFFEFC] p-6 shadow-inner sm:p-8">
+                  <div className="mx-auto max-w-3xl space-y-4 font-serif text-[15.5px] leading-8 text-stone-800">
+                    {documentHighlightAnalysis.renderedParagraphs.map((entry, idx) => {
+                      const nodes = entry.segments.map((seg, i) => {
+                        if (!seg.highlight) return <React.Fragment key={i}>{seg.text}</React.Fragment>;
+                        const meta = HIGHLIGHT_META[seg.highlight.category] ?? HIGHLIGHT_META.claim;
+                        return (
+                          <mark
+                            key={i}
+                            title={`${meta.label} (${formatSectionRefs(seg.highlight.section)})`}
+                            className={`rounded-xs px-1 py-0.5 font-normal ${meta.markBg}`}
+                          >
+                            {seg.text}
+                          </mark>
+                        );
+                      });
+                      if (entry.isHeading) {
+                        return (
+                          <div key={idx} className="space-y-1.5 pt-2 first:pt-0">
+                            <h3 className="font-sans text-sm font-semibold tracking-wide text-stone-900">
+                              {entry.heading}
+                            </h3>
+                            {entry.segments.length > 0 && <p>{nodes}</p>}
+                          </div>
+                        );
+                      }
+                      return <p key={idx}>{nodes}</p>;
+                    })}
+                  </div>
                 </div>
               </div>
             ) : (
@@ -742,7 +781,9 @@ export function Pass1View({
                     >
                       <div className="flex items-center justify-between text-xs">
                         <span className={`font-semibold ${meta.text}`}>{meta.label}</span>
-                        <span className="font-mono font-medium text-stone-600">{hl.section}</span>
+                        <span className="font-mono font-medium text-stone-600">
+                          {formatSectionRefs(hl.section)}
+                        </span>
                       </div>
                       <p className="mt-2 font-serif text-[15px] leading-relaxed text-stone-900">
                         &ldquo;{hl.quote}&rdquo;
@@ -809,7 +850,7 @@ export function Pass1View({
                     <textarea
                       id={`fivec-${key}`}
                       rows={3}
-                      value={pass1.fiveCs[key]}
+                      value={formatSectionRefs(pass1.fiveCs[key])}
                       onChange={(e) => updateFiveC(key, e.target.value)}
                       className="mt-2.5 w-full resize-none rounded-lg border border-stone-200 bg-white p-2.5 text-sm leading-relaxed text-stone-800 focus:border-stone-900 focus:outline-none"
                     />
@@ -824,13 +865,14 @@ export function Pass1View({
                 <ul className="mt-3 space-y-2 text-sm text-stone-700">
                   {pass1.readingPlan.questions.map((q, idx) => (
                     <li key={idx}>
-                      <span className="font-mono text-xs font-semibold text-stone-400">Q:</span> {q}
+                      <span className="font-mono text-xs font-semibold text-stone-400">Q:</span>{' '}
+                      {formatSectionRefs(q)}
                     </li>
                   ))}
                   {pass1.readingPlan.lookups.map((l, idx) => (
                     <li key={`l-${idx}`} className="text-amber-900">
                       <span className="font-mono text-xs font-semibold text-amber-600">Look up:</span>{' '}
-                      {l}
+                      {formatSectionRefs(l)}
                     </li>
                   ))}
                 </ul>

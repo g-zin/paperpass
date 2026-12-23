@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { POST } from '@/app/api/agent/route';
 import { POST as INGEST_POST } from '@/app/api/ingest/route';
 
 const DEMO_CONFIG = { provider: 'demo' as const, apiKey: '', model: '' };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function makeAgentRequest(body: Record<string, unknown>) {
   return new NextRequest('http://localhost:3000/api/agent', {
@@ -239,6 +243,112 @@ We assume noise is locally bounded and focus on surface codes as a limitation of
     expect(handoutRes.status).toBe(200);
     const handoutData = await handoutRes.json();
     expect(handoutData.handoutMarkdown).toContain('Custom Compiler Paper');
+  });
+
+  it('strips § symbols into Sec. / Secs. from live LLM JSON responses across /api/agent actions', async () => {
+    const LIVE_GEMINI_CONFIG = {
+      provider: 'gemini' as const,
+      apiKey: 'test-key-123',
+      model: 'gemini-2.5-flash',
+    };
+
+    const mockGeminiResponse = (payload: unknown) =>
+      new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        mockGeminiResponse({
+          title: 'Live Paper',
+          sections: [
+            { id: 'sec-1', label: '§I', title: 'Intro', excerpt: 'Described in §I–§II.' },
+          ],
+          pass1: {
+            highlights: [
+              {
+                id: 'hl-1',
+                category: 'claim',
+                quote: 'See §II-A–§II-D for full methodology.',
+                section: '§II-A',
+              },
+            ],
+            fiveCs: {
+              category: 'Empirical study',
+              context: 'Builds on §§3–4',
+              correctness: 'Checked in Sec. §III',
+              contributions: 'Main result in §IV',
+              clarity: 'Clear',
+            },
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        mockGeminiResponse({
+          feedback: 'Right — supported by §III–§IV.',
+          verdict: 'right',
+          quote: 'Exact verbatim quote.',
+          location: '§III, Table I',
+        })
+      )
+      .mockResolvedValueOnce(
+        mockGeminiResponse({
+          leftOut: ['Missed filtering step in §II-A'],
+          added: ['Assumed extra cache layer not in §§2–3'],
+          notChallenged: ['Single-language threat in §V'],
+        })
+      );
+
+    const pass1Res = await POST(
+      makeAgentRequest({
+        action: 'pass1',
+        config: LIVE_GEMINI_CONFIG,
+        paperText: 'Sample live paper text.',
+      })
+    );
+    expect(pass1Res.status).toBe(200);
+    const pass1Data = await pass1Res.json();
+    expect(JSON.stringify(pass1Data)).not.toContain('§');
+    expect(pass1Data.sections[0].label).toBe('Sec. I');
+    expect(pass1Data.sections[0].excerpt).toBe('Described in Secs. I–II.');
+    expect(pass1Data.pass1.highlights[0].section).toBe('Sec. II-A');
+    expect(pass1Data.pass1.highlights[0].quote).toBe('See Secs. II-A–II-D for full methodology.');
+    expect(pass1Data.pass1.fiveCs.context).toBe('Builds on Secs. 3–4');
+    expect(pass1Data.pass1.fiveCs.correctness).toBe('Checked in Sec. III');
+
+    const evalRes = await POST(
+      makeAgentRequest({
+        action: 'pass2_evaluate',
+        config: LIVE_GEMINI_CONFIG,
+        sectionLabel: 'Sec. III',
+        question: 'What is measured?',
+        userAnswer: 'Build alignment.',
+        paperText: 'Sample live paper text.',
+      })
+    );
+    expect(evalRes.status).toBe(200);
+    const evalData = await evalRes.json();
+    expect(evalData.feedback).toBe('Right — supported by Secs. III–IV.');
+    expect(evalData.location).toBe('Sec. III, Table I');
+
+    const diffRes = await POST(
+      makeAgentRequest({
+        action: 'pass3_rebuild_diff',
+        config: LIVE_GEMINI_CONFIG,
+        reconstruction: 'My reconstruction.',
+        paperText: 'Sample live paper text.',
+      })
+    );
+    expect(diffRes.status).toBe(200);
+    const diffData = await diffRes.json();
+    expect(diffData.leftOut).toEqual(['Missed filtering step in Sec. II-A']);
+    expect(diffData.added).toEqual(['Assumed extra cache layer not in Secs. 2–3']);
+    expect(diffData.notChallenged).toEqual(['Single-language threat in Sec. V']);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
 

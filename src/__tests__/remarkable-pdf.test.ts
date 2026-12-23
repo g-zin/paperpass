@@ -92,4 +92,25 @@ describe('remarkable-pdf (4-Color E-Ink Export & Round-Trip Import)', () => {
       source: 'remarkable',
     });
   });
+
+  it('normalizes legacy § section references to Sec. / Secs. in exported reMarkable PDF annotations', async () => {
+    const legacyPass1 = {
+      ...DEMO_PASS1,
+      highlights: [
+        {
+          id: 'hl-legacy',
+          category: 'claim' as const,
+          quote: 'See §III–§IV and §II-A for build alignment details.',
+          section: '§III–§IV',
+        },
+      ],
+    };
+
+    const bytes = await exportRemarkablePdf(DEMO_PAPER, legacyPass1);
+    const { annotations } = await importAnnotatedPdf(bytes);
+    expect(annotations).toHaveLength(1);
+    expect(annotations[0].text).toContain('Secs. III-IV');
+    expect(annotations[0].text).toContain('Sec. II-A');
+    expect(annotations[0].text).not.toContain('§');
+  });
 });

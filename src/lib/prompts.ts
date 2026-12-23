@@ -30,7 +30,7 @@ export const KESHAV_PROMPTS = {
 export const SYSTEM_PRINCIPLES = `You are PaperPass, an academic paper-reading partner strictly implementing S. Keshav & Yashar Ganjali's "How to Read a Paper Using AI" (2026).
 
 Two non-negotiable principles:
-1. AI Complementarity: Delegate to AI ONLY what the reader can easily check. Ground EVERY highlight, answer, critique, and comparison in VERBATIM quotes and exact locations (§Section, Table X, Figure Y, footnote Z, abstract). Never paraphrase when asked for verbatim quotes.
+1. AI Complementarity: Delegate to AI ONLY what the reader can easily check. Ground EVERY highlight, answer, critique, and comparison in VERBATIM quotes and exact locations (Sec. X, Table X, Figure Y, footnote Z, abstract). Always write "Sec." or "Secs." for section references—never use the "§" symbol. Never paraphrase when asked for verbatim quotes.
 2. AI-Aided Context Management: Connect the paper to the reader's library and field, and help them grow a verified personal research ontology.
 
 Always respond with strictly valid JSON matching the requested schema when asked for structured output. No markdown fences around JSON.`;
@@ -53,7 +53,7 @@ Return ONLY strictly valid RFC 8259 JSON (escape any inner double quotes as \\" 
   "year": 2024,
   "venue": "string",
   "abstract": "string",
-  "sections": [{ "id": "sec-1", "label": "§1", "title": "Introduction", "excerpt": "1-2 sentence verbatim excerpt" }],
+  "sections": [{ "id": "sec-1", "label": "Sec. 1", "title": "Introduction", "excerpt": "1-2 sentence verbatim excerpt" }],
   "pass1": {
     "background": [{ "id": "bg-1", "concept": "string", "definition": "one-line definition", "source": "good source", "essential": true, "status": "unmarked" }],
     "innerRing": [{ "id": "in-1", "title": "string", "authors": "string", "year": 2020, "relation": "one line", "ring": "inner" }],
@@ -61,7 +61,7 @@ Return ONLY strictly valid RFC 8259 JSON (escape any inner double quotes as \\" 
     "outerRingCitedBy": [{ "id": "cit-1", "title": "string", "authors": "string", "year": 2024, "relation": "one line", "ring": "citing" }],
     "keyAuthors": ["string"],
     "topVenues": ["string"],
-    "highlights": [{ "id": "hl-1", "category": "research_question|claim|evidence|assumption", "quote": "VERBATIM quote from paper", "section": "§1" }],
+    "highlights": [{ "id": "hl-1", "category": "research_question|claim|evidence|assumption", "quote": "VERBATIM quote from paper", "section": "Sec. 1" }],
     "fiveCs": { "category": "string", "context": "string", "correctness": "string", "contributions": "string", "clarity": "string" },
     "decision": "pending",
     "readingPlan": { "questions": ["string"], "lookups": ["string"] }
@@ -120,7 +120,7 @@ Return ONLY valid JSON:
   "feedback": "concise evaluation or answer",
   "verdict": "right|partial|missed",
   "quote": "verbatim quote from paper",
-  "location": "§X.Y, Table/Footnote"
+  "location": "Sec. X.Y, Table/Footnote"
 }
 
 PAPER TEXT:
@@ -165,9 +165,9 @@ export function buildPass3RebuildDiffPrompt(reconstruction: string, paperText: s
 
 Compare the reader's reconstruction against the paper and return ONLY valid JSON:
 {
-  "leftOut": ["items in the paper that the reader omitted, with §section refs"],
-  "added": ["things the reader assumed or added that the paper does not say, with §section refs"],
-  "notChallenged": ["paper assumptions that went unchallenged, with §section refs"]
+  "leftOut": ["items in the paper that the reader omitted, with Sec. refs"],
+  "added": ["things the reader assumed or added that the paper does not say, with Sec. refs"],
+  "notChallenged": ["paper assumptions that went unchallenged, with Sec. refs"]
 }
 
 READER RECONSTRUCTION:

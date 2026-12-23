@@ -5,6 +5,7 @@ import {
   PaperDocument,
   Pass1Data,
 } from './types';
+import { formatSectionRefs } from './text-format';
 
 /**
  * High-contrast color palette tuned for reMarkable Paper Pro Gallery 3 color E-Ink
@@ -40,7 +41,7 @@ export const REMARKABLE_COLORS: Record<
  * Sanitizes text to WinAnsi-safe ASCII/Latin-1 for pdf-lib StandardFonts.
  */
 function toWinAnsiSafe(input: string): string {
-  return input
+  return formatSectionRefs(input)
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201C\u201D]/g, '"')
     .replace(/[\u2013\u2014]/g, '-')
@@ -48,7 +49,6 @@ function toWinAnsiSafe(input: string): string {
     .replace(/\u221A/g, 'sqrt')
     .replace(/\u00B2/g, '^2')
     .replace(/\u00B7/g, '*')
-    .replace(/\u00A7/g, 'Sec. ')
     .replace(/[^\x20-\x7E\xA0-\xFF\n]/g, ' ');
 }
 
@@ -279,7 +279,7 @@ export async function exportRemarkablePdf(
         Type: PDFName.of('Annot'),
         Subtype: PDFName.of('Text'),
         Rect: [margin, hy - boxHeight, margin + 18, hy - boxHeight + 18],
-        Contents: PDFString.of(`[${hl.category}] (${hl.section}) ${toWinAnsiSafe(hl.quote)}`),
+        Contents: PDFString.of(`[${hl.category}] (${toWinAnsiSafe(hl.section)}) ${toWinAnsiSafe(hl.quote)}`),
         T: PDFString.of('PaperPass'),
       })
     );

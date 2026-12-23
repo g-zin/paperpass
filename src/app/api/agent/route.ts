@@ -8,6 +8,7 @@ import {
   DEMO_TRIAGE,
 } from '@/lib/demo-data';
 import { callBYOKModel, parseModelJson } from '@/lib/llm';
+import { sanitizeSectionRefsDeep } from '@/lib/text-format';
 import {
   buildPass1Prompt,
   buildPass2ConnectionsPrompt,
@@ -189,14 +190,15 @@ export async function POST(req: NextRequest) {
       return handleDemoAction(body);
     }
 
-    // Live BYOK Mode (Gemini / OpenAI / Anthropic)
+    // Live BYOK Mode (Gemini / OpenAI / Anthropic / Local Antigravity CLI)
     const paperText = body.paperText || DEMO_PAPER.rawText;
+    const parseCleanModelJson = (raw: string) => sanitizeSectionRefsDeep(parseModelJson(raw));
 
     switch (action) {
       case 'pass1': {
         const prompt = buildPass1Prompt(paperText, body.libraryTitles || []);
         const { raw } = await callBYOKModel(config, prompt);
-        return NextResponse.json(parseModelJson(raw));
+        return NextResponse.json(parseCleanModelJson(raw));
       }
 
       case 'pass2_question': {
@@ -208,7 +210,7 @@ export async function POST(req: NextRequest) {
           body.priorQA || ''
         );
         const { raw } = await callBYOKModel(config, prompt);
-        return NextResponse.json(parseModelJson(raw));
+        return NextResponse.json(parseCleanModelJson(raw));
       }
 
       case 'pass2_evaluate': {
@@ -219,31 +221,31 @@ export async function POST(req: NextRequest) {
           paperText
         );
         const { raw } = await callBYOKModel(config, prompt);
-        return NextResponse.json(parseModelJson(raw));
+        return NextResponse.json(parseCleanModelJson(raw));
       }
 
       case 'pass2_connections': {
         const prompt = buildPass2ConnectionsPrompt(paperText, body.relatedPaperTitles || []);
         const { raw } = await callBYOKModel(config, prompt);
-        return NextResponse.json(parseModelJson(raw));
+        return NextResponse.json(parseCleanModelJson(raw));
       }
 
       case 'pass2_check_summary': {
         const prompt = buildSummaryCheckPrompt(body.summary || '', paperText);
         const { raw } = await callBYOKModel(config, prompt);
-        return NextResponse.json(parseModelJson(raw));
+        return NextResponse.json(parseCleanModelJson(raw));
       }
 
       case 'pass3_hint': {
         const prompt = buildPass3HintPrompt(body.question || '', paperText);
         const { raw } = await callBYOKModel(config, prompt);
-        return NextResponse.json(parseModelJson(raw));
+        return NextResponse.json(parseCleanModelJson(raw));
       }
 
       case 'pass3_rebuild_diff': {
         const prompt = buildPass3RebuildDiffPrompt(body.reconstruction || '', paperText);
         const { raw } = await callBYOKModel(config, prompt);
-        return NextResponse.json(parseModelJson(raw));
+        return NextResponse.json(parseCleanModelJson(raw));
       }
 
       case 'pass3_insights': {
@@ -253,7 +255,7 @@ export async function POST(req: NextRequest) {
           body.libraryTitles || []
         );
         const { raw } = await callBYOKModel(config, prompt);
-        return NextResponse.json(parseModelJson(raw));
+        return NextResponse.json(parseCleanModelJson(raw));
       }
 
       case 'pass3_handout': {
@@ -264,13 +266,13 @@ export async function POST(req: NextRequest) {
           body.openProblemsText || ''
         );
         const { raw } = await callBYOKModel(config, prompt);
-        return NextResponse.json(parseModelJson(raw));
+        return NextResponse.json(parseCleanModelJson(raw));
       }
 
       case 'triage': {
         const prompt = buildTriagePrompt(body.papersList || '', body.interests || '');
         const { raw } = await callBYOKModel(config, prompt);
-        return NextResponse.json(parseModelJson(raw));
+        return NextResponse.json(parseCleanModelJson(raw));
       }
 
       default:
