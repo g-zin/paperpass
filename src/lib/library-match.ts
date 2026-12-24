@@ -2,6 +2,9 @@ import type { ContextPaper, LibraryEntry, PaperDocument } from './types';
 
 const LIB_MATCH_PREFIX = 'lib-match-';
 
+const REF_HEADING_RE =
+  /(?:^|\r?\n)[ \t]*(?:[IVX\d]+\.?[ \t]+)?(?:REFERENCES|BIBLIOGRAPHY)[ \t]*(?=\r?\n|$|[ \t]+\[1\])/gi;
+
 const STOPWORDS = new Set([
   'about',
   'across',
@@ -69,9 +72,32 @@ function normalizeFoldedText(folded: string): string {
     .trim();
 }
 
-function normalizeForCitationMatch(text: string): string {
+export function normalizeForCitationMatch(text: string): string {
   if (typeof text !== 'string') return '';
   return normalizeFoldedText(foldPdfText(text));
+}
+
+/**
+ * Extracts a compact References/Bibliography slice from a paper's raw text so it can be
+ * persisted in localStorage for bidirectional ("cites this paper") library matching.
+ */
+export function extractReferencesSection(rawText: string, maxChars = 18000): string {
+  if (typeof rawText !== 'string' || !rawText.trim() || maxChars <= 0) return '';
+  if (rawText.length <= maxChars) return rawText.trim();
+
+  REF_HEADING_RE.lastIndex = 0;
+  let lastRefIndex = -1;
+  let match: RegExpExecArray | null;
+  while ((match = REF_HEADING_RE.exec(rawText)) !== null) {
+    if (match.index >= Math.floor(rawText.length * 0.45)) {
+      lastRefIndex = match.index;
+    }
+  }
+
+  if (lastRefIndex !== -1) {
+    return rawText.slice(lastRefIndex, lastRefIndex + maxChars).trim();
+  }
+  return rawText.slice(-Math.min(12000, maxChars)).trim();
 }
 
 function extractFirstAuthorSurname(authors: string): string | null {
@@ -130,23 +156,138 @@ function findCitationNumberNear(foldedRaw: string, searchSnippet: string): strin
   return null;
 }
 
+interface IndexedText {
+  folded: string;
+  norm: string;
+  paddedNorm: string;
+  alnum: string;
+}
+
+function indexCitationSource(rawText: string): IndexedText {
+  const folded = foldPdfText(rawText);
+  const norm = normalizeFoldedText(folded);
+  return {
+    folded,
+    norm,
+    paddedNorm: ` ${norm} `,
+    alnum: norm.replace(/\s+/g, ''),
+  };
+}
+
+function checkCitationMatch(
+  source: IndexedText,
+  target: { title: string; authors?: string; year?: number }
+): { matched: boolean; citeNum: string | null } {
+  const rawTitle = typeof target.title === 'string' ? target.title.trim() : '';
+  const targetNormTitle = normalizeForCitationMatch(rawTitle);
+  if (!targetNormTitle || targetNormTitle.length < 8) {
+    return { matched: false, citeNum: null };
+  }
+
+  const targetAlnumTitle = targetNormTitle.replace(/\s+/g, '');
+  const authorsStr = typeof target.authors === 'string' ? target.authors : '';
+  const surname = extractFirstAuthorSurname(authorsStr);
+  const yearNum = typeof target.year === 'number' ? target.year : Number(target.year);
+  const yearStr = Number.isFinite(yearNum) && yearNum > 1900 ? String(yearNum) : '';
+
+  let matched = false;
+  let anchorForRefLookup = rawTitle;
+
+  // 1. Full normalized title match (word-space or alnum-only to survive PDF hyphenation)
+  if (
+    (targetNormTitle.length >= 16 && source.norm.includes(targetNormTitle)) ||
+    (targetAlnumTitle.length >= 16 && source.alnum.includes(targetAlnumTitle))
+  ) {
+    matched = true;
+  }
+
+  // 2. Main title before colon if distinctive (>= 4 words & >= 22 chars), scanning backwards from References
+  if (!matched && rawTitle.includes(':')) {
+    const mainTitle = rawTitle.split(':')[0].trim();
+    const normMain = normalizeForCitationMatch(mainTitle);
+    const mainWordCount = normMain.split(' ').filter(Boolean).length;
+    if (normMain.length >= 22 && mainWordCount >= 4) {
+      let searchEnd = source.paddedNorm.length;
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const idx = source.paddedNorm.lastIndexOf(` ${normMain} `, searchEnd);
+        if (idx === -1) break;
+        const windowText = source.paddedNorm.slice(
+          Math.max(0, idx - 260),
+          Math.min(source.paddedNorm.length, idx + normMain.length + 262)
+        );
+        const hasAuthor = surname ? windowText.includes(` ${surname} `) : false;
+        const hasYear = yearStr ? windowText.includes(` ${yearStr} `) : false;
+        if (hasAuthor || hasYear) {
+          matched = true;
+          anchorForRefLookup = mainTitle;
+          break;
+        }
+        if (idx === 0) break;
+        searchEnd = idx - 1;
+      }
+    }
+  }
+
+  // 3. Whole-word first-author surname + year + >= 2 distinctive keywords, scanning backwards from References
+  if (!matched && surname && yearStr) {
+    const keywords = extractDistinctiveKeywords(rawTitle);
+    if (keywords.length >= 2) {
+      const paddedSurname = ` ${surname} `;
+      const paddedYear = ` ${yearStr} `;
+      let searchEnd = source.paddedNorm.length;
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const pos = source.paddedNorm.lastIndexOf(paddedSurname, searchEnd);
+        if (pos === -1) break;
+        const win = source.paddedNorm.slice(
+          Math.max(0, pos - 120),
+          Math.min(source.paddedNorm.length, pos + 360)
+        );
+        if (win.includes(paddedYear)) {
+          const hits = keywords.filter((kw) => win.includes(` ${kw} `));
+          if (hits.length >= 2) {
+            matched = true;
+            anchorForRefLookup = rawTitle;
+            break;
+          }
+        }
+        if (pos === 0) break;
+        searchEnd = pos - 1;
+      }
+    }
+  }
+
+  if (!matched) {
+    return { matched: false, citeNum: null };
+  }
+  return {
+    matched: true,
+    citeNum: findCitationNumberNear(source.folded, anchorForRefLookup),
+  };
+}
+
 /**
- * Deterministically checks which papers in the user's personal library are cited
- * in the current paper's full raw text (including References/Bibliography).
+ * Deterministically checks which papers in the user's personal library are bidirectionally
+ * linked to the current paper:
+ * - Forward: current paper's full text (incl. References) cites the library paper
+ * - Reverse: a saved library paper's stored referencesText cites the current paper
  */
 export function matchLibraryToPaper(
-  paper: Pick<PaperDocument, 'id' | 'title' | 'rawText'>,
+  paper: Pick<PaperDocument, 'id' | 'title' | 'rawText'> &
+    Partial<Pick<PaperDocument, 'authors' | 'year'>>,
   library: LibraryEntry[]
 ): ContextPaper[] {
-  if (!paper || typeof paper.rawText !== 'string' || !paper.rawText || !Array.isArray(library) || library.length === 0) {
+  if (
+    !paper ||
+    typeof paper.rawText !== 'string' ||
+    !paper.rawText ||
+    !Array.isArray(library) ||
+    library.length === 0
+  ) {
     return [];
   }
 
   const currentNormTitle = normalizeForCitationMatch(typeof paper.title === 'string' ? paper.title : '');
-  const foldedRaw = foldPdfText(paper.rawText);
-  const normRaw = normalizeFoldedText(foldedRaw);
-  const paddedNormRaw = ` ${normRaw} `;
-  const alnumRaw = normRaw.replace(/\s+/g, '');
+  const currentSource = indexCitationSource(paper.rawText);
 
   const matches: ContextPaper[] = [];
 
@@ -168,84 +309,37 @@ export function matchLibraryToPaper(
       continue;
     }
 
-    const entryAlnumTitle = entryNormTitle.replace(/\s+/g, '');
     const authorsStr = typeof entry.authors === 'string' ? entry.authors : '';
-    const surname = extractFirstAuthorSurname(authorsStr);
     const yearNum = typeof entry.year === 'number' ? entry.year : Number(entry.year);
-    const yearStr = Number.isFinite(yearNum) && yearNum > 1900 ? String(yearNum) : '';
 
-    let matched = false;
-    let anchorForRefLookup = rawTitle;
+    // Direction 1: Current paper cites this library entry
+    const forward = checkCitationMatch(currentSource, {
+      title: rawTitle,
+      authors: authorsStr,
+      year: yearNum,
+    });
 
-    // 1. Full normalized title match (word-space or alnum-only to survive PDF hyphenation)
-    if (
-      (entryNormTitle.length >= 16 && normRaw.includes(entryNormTitle)) ||
-      (entryAlnumTitle.length >= 16 && alnumRaw.includes(entryAlnumTitle))
-    ) {
-      matched = true;
-    }
-
-    // 2. Main title before colon if distinctive (>= 4 words & >= 22 chars), scanning backwards from References
-    if (!matched && rawTitle.includes(':')) {
-      const mainTitle = rawTitle.split(':')[0].trim();
-      const normMain = normalizeForCitationMatch(mainTitle);
-      const mainWordCount = normMain.split(' ').filter(Boolean).length;
-      if (normMain.length >= 22 && mainWordCount >= 4) {
-        let searchEnd = paddedNormRaw.length;
-        for (let attempt = 0; attempt < 12; attempt++) {
-          const idx = paddedNormRaw.lastIndexOf(` ${normMain} `, searchEnd);
-          if (idx === -1) break;
-          const windowText = paddedNormRaw.slice(
-            Math.max(0, idx - 260),
-            Math.min(paddedNormRaw.length, idx + normMain.length + 262)
-          );
-          const hasAuthor = surname ? windowText.includes(` ${surname} `) : false;
-          const hasYear = yearStr ? windowText.includes(` ${yearStr} `) : false;
-          if (hasAuthor || hasYear) {
-            matched = true;
-            anchorForRefLookup = mainTitle;
-            break;
-          }
-          if (idx === 0) break;
-          searchEnd = idx - 1;
-        }
-      }
-    }
-
-    // 3. Whole-word first-author surname + year + >= 2 distinctive keywords, scanning backwards from References
-    if (!matched && surname && yearStr) {
-      const keywords = extractDistinctiveKeywords(rawTitle);
-      if (keywords.length >= 2) {
-        const paddedSurname = ` ${surname} `;
-        const paddedYear = ` ${yearStr} `;
-        let searchEnd = paddedNormRaw.length;
-        for (let attempt = 0; attempt < 20; attempt++) {
-          const pos = paddedNormRaw.lastIndexOf(paddedSurname, searchEnd);
-          if (pos === -1) break;
-          const win = paddedNormRaw.slice(
-            Math.max(0, pos - 120),
-            Math.min(paddedNormRaw.length, pos + 360)
-          );
-          if (win.includes(paddedYear)) {
-            const hits = keywords.filter((kw) => win.includes(` ${kw} `));
-            if (hits.length >= 2) {
-              matched = true;
-              anchorForRefLookup = rawTitle;
-              break;
-            }
-          }
-          if (pos === 0) break;
-          searchEnd = pos - 1;
-        }
-      }
-    }
-
-    if (matched) {
-      const citeNum = findCitationNumberNear(foldedRaw, anchorForRefLookup);
-      const relation = citeNum
-        ? `Cited in this paper (${citeNum}) — verified from full paper text & your personal library.`
+    let relation: string | null = null;
+    if (forward.matched) {
+      relation = forward.citeNum
+        ? `Cited in this paper (${forward.citeNum}) — verified from full paper text & your personal library.`
         : `Cited in this paper's references — verified from full paper text & your personal library.`;
+    } else if (typeof entry.referencesText === 'string' && entry.referencesText.trim()) {
+      // Direction 2: Saved library entry cites the currently open paper
+      const entryRefsSource = indexCitationSource(entry.referencesText);
+      const reverse = checkCitationMatch(entryRefsSource, {
+        title: typeof paper.title === 'string' ? paper.title : '',
+        authors: paper.authors,
+        year: paper.year,
+      });
+      if (reverse.matched) {
+        relation = reverse.citeNum
+          ? `Cites this paper (${reverse.citeNum}) — verified from your saved library paper's references.`
+          : `Cites this paper — verified from your saved library paper's references.`;
+      }
+    }
 
+    if (relation) {
       const safeEntryId = typeof entry.id === 'string' && entry.id ? entry.id : entryNormTitle;
       matches.push({
         id: `${LIB_MATCH_PREFIX}${safeEntryId}`,
@@ -293,7 +387,9 @@ export function mergeInnerRing(
   const baseAi = safeAi.filter((item) => !item.id.startsWith(LIB_MATCH_PREFIX));
 
   if (safeMatched.length === 0) {
-    return baseAi.length === safeAi.length && Array.isArray(aiInnerRing) && safeAi.length === aiInnerRing.length
+    return baseAi.length === safeAi.length &&
+      Array.isArray(aiInnerRing) &&
+      safeAi.length === aiInnerRing.length
       ? aiInnerRing
       : baseAi;
   }

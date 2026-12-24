@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import {
   DEMO_PAPER,
   DEMO_PASS1,
@@ -12,11 +12,13 @@ import {
   generatePass1Markdown,
   generatePass2Markdown,
 } from '@/lib/markdown-export';
-import { Pass2Data } from '@/lib/types';
+import { extractReferencesSection } from '@/lib/library-match';
+import { LibraryEntry, Pass2Data } from '@/lib/types';
 import { Pass1View } from '@/components/Pass1View';
 import { PaperPassWorkspace } from '@/components/PaperPassWorkspace';
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.restoreAllMocks();
   localStorage.clear();
@@ -581,5 +583,202 @@ describe('PaperPassWorkspace UI integration', () => {
     expect(
       screen.getByText(/Cited in this paper \(\[11\]\) — verified from full paper text & your personal library\./i)
     ).toBeInTheDocument();
+  });
+
+  it('saves the open paper from the header Save to Library button, toggles to In Library, and persists referencesText to localStorage', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    render(<PaperPassWorkspace />);
+
+    const paperHeader = screen.getByRole('heading', { level: 1 }).closest('header') as HTMLElement;
+    const saveBtn = within(paperHeader).getByRole('button', { name: /Save to Library/i });
+    fireEvent.click(saveBtn);
+
+    // Immediately displays saved confirmation
+    expect(within(paperHeader).getByRole('button', { name: /Saved to Library!/i })).toBeInTheDocument();
+
+    // Persists entry with referencesText into localStorage
+    const stored = JSON.parse(localStorage.getItem('paperpass_library_v1') || '[]') as LibraryEntry[];
+    const savedDemo = stored.find((entry) => entry.id === DEMO_PAPER.id);
+    expect(savedDemo).toBeDefined();
+    expect(savedDemo?.title).toBe(DEMO_PAPER.title);
+    expect(savedDemo?.referencesText).toBe(extractReferencesSection(DEMO_PAPER.rawText));
+    expect(savedDemo?.referencesText).toContain('Section IV: Conclusion');
+
+    // After the brief notice timeout, button settles on "In Library"
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    expect(within(paperHeader).getByRole('button', { name: /^In Library$/i })).toBeInTheDocument();
+
+    // Clicking again deduplicates instead of creating duplicate entries
+    fireEvent.click(within(paperHeader).getByRole('button', { name: /^In Library$/i }));
+    const storedAfterSecondClick = JSON.parse(
+      localStorage.getItem('paperpass_library_v1') || '[]'
+    ) as LibraryEntry[];
+    expect(storedAfterSecondClick.filter((entry) => entry.id === DEMO_PAPER.id)).toHaveLength(1);
+  });
+
+  it('falls back to compact localStorage persistence without referencesText when storage quota is exceeded', () => {
+    render(<PaperPassWorkspace />);
+
+    const originalSetItem = Storage.prototype.setItem;
+    let firstLibraryWrite = true;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string
+    ) {
+      if (key === 'paperpass_library_v1' && firstLibraryWrite) {
+        firstLibraryWrite = false;
+        throw new DOMException('QuotaExceededError', 'QuotaExceededError');
+      }
+      return originalSetItem.call(this, key, value);
+    });
+
+    const paperHeader = screen.getByRole('heading', { level: 1 }).closest('header') as HTMLElement;
+    fireEvent.click(within(paperHeader).getByRole('button', { name: /Save to Library/i }));
+
+    const stored = JSON.parse(localStorage.getItem('paperpass_library_v1') || '[]') as LibraryEntry[];
+    const savedDemo = stored.find((entry) => entry.id === DEMO_PAPER.id);
+    expect(savedDemo).toBeDefined();
+    expect(savedDemo?.referencesText).toBeUndefined();
+  });
+
+  it('adds a paper manually via Tools -> Personal Library and immediately surfaces it in Pass 1 Step 2 (In Your Library)', async () => {
+    const paperBodyWithRefs = [
+      'I. INTRODUCTION',
+      'We analyze repeated CI builds in OpenStack following prior work [11].',
+      '',
+      'VII. REFERENCES',
+      '[11] R. Maipradit, H. Hata, and K. Matsumoto, "Repeated Builds During Code Review: An Empirical Study of the OpenStack Community," in Proc. MSR, 2020.',
+    ].join('\n');
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const target = String(url);
+      if (target === '/api/ingest') {
+        return {
+          ok: true,
+          json: async () => ({
+            title: 'Brus et al. ASE 2025 Study',
+            rawText: paperBodyWithRefs,
+            sections: [
+              { id: 'sec-1', label: 'Sec. I', title: 'Introduction', excerpt: 'We analyze repeated CI builds.' },
+            ],
+          }),
+        } as Response;
+      }
+      if (target === '/api/agent') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { action?: string };
+        if (body.action === 'pass1') {
+          return {
+            ok: true,
+            json: async () => ({
+              title: 'Brus et al. ASE 2025 Study',
+              authors: 'Brus et al.',
+              year: 2025,
+              venue: 'ASE 2025',
+              abstract: 'We analyze repeated CI builds in OpenStack.',
+              sections: [
+                { id: 'sec-1', label: 'Sec. I', title: 'Introduction', excerpt: 'We analyze repeated CI builds.' },
+              ],
+              pass1: {
+                ...DEMO_PASS1,
+                innerRing: [],
+              },
+            }),
+          } as Response;
+        }
+      }
+      return { ok: true, json: async () => ({}) } as Response;
+    });
+
+    render(<PaperPassWorkspace />);
+
+    // Load a paper whose references cite Maipradit et al. [11], with no initial inner-ring matches
+    fireEvent.click(screen.getByRole('button', { name: /Load Paper/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Paste Text/i }));
+    fireEvent.change(screen.getByPlaceholderText(/How to Read a Paper Using AI/i), {
+      target: { value: 'Brus et al. ASE 2025 Study' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Paste abstract and sections here/i), {
+      target: { value: paperBodyWithRefs },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Run Pass 1/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Brus et al\. ASE 2025 Study/i })).toBeInTheDocument();
+    });
+
+    // Navigate to Pass 1 Step 2 (Place in Context) — initially no library matches
+    fireEvent.click(screen.getByRole('button', { name: /Next: Context/i }));
+    expect(screen.getByRole('heading', { name: /Place in Context/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /In Your Library/i })).toBeInTheDocument();
+    expect(screen.getByText(/No linked papers in your library yet\./i)).toBeInTheDocument();
+
+    // Open Tools -> Personal Library and add the cited paper via the inline form
+    fireEvent.click(screen.getByRole('button', { name: /Tools/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Personal Library/i }));
+
+    const dialog = screen.getByRole('dialog', { name: /Personal Library/i });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Add Paper to Library/i }));
+
+    fireEvent.change(within(dialog).getByLabelText(/Paper title/i), {
+      target: {
+        value: 'Repeated Builds During Code Review: An Empirical Study of the OpenStack Community',
+      },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Authors/i), {
+      target: { value: 'Rungroj Maipradit, Hideaki Hata, Kenichi Matsumoto' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Publication year/i), {
+      target: { value: '2020' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/One-line takeaway/i), {
+      target: { value: 'Empirical study of repeated CI builds in OpenStack.' },
+    });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Save to Library$/i }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Close library drawer/i }));
+
+    // Immediately appears in Pass 1 Step 2 -> In Your Library without re-running Pass 1
+    expect(screen.queryByText(/No linked papers in your library yet\./i)).not.toBeInTheDocument();
+    const inYourLibraryHeading = screen.getByRole('heading', { name: /In Your Library/i });
+    const inYourLibrarySection = inYourLibraryHeading.parentElement as HTMLElement;
+    expect(
+      within(inYourLibrarySection).getByText(
+        /Repeated Builds During Code Review: An Empirical Study of the OpenStack Community \(2020\)/i
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(inYourLibrarySection).getByText(
+        /Cited in this paper \(\[11\]\) — verified from full paper text & your personal library\./i
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('preserves distinct non-Latin titles in Personal Library without false empty-key deduplication', () => {
+    render(<PaperPassWorkspace />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Tools/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Personal Library/i }));
+
+    const dialog = screen.getByRole('dialog', { name: /Personal Library/i });
+
+    // Add first non-Latin title (Arabic)
+    fireEvent.click(within(dialog).getByRole('button', { name: /Add Paper to Library/i }));
+    fireEvent.change(within(dialog).getByLabelText(/Paper title/i), {
+      target: { value: 'تحليل أخطاء التكامل المستمر' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Save to Library$/i }));
+
+    // Add second distinct non-Latin title (CJK)
+    fireEvent.click(within(dialog).getByRole('button', { name: /Add Paper to Library/i }));
+    fireEvent.change(within(dialog).getByLabelText(/Paper title/i), {
+      target: { value: '継続的インテグレーションの最適化' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Save to Library$/i }));
+
+    expect(within(dialog).getByText(/تحليل أخطاء التكامل المستمر/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/継続的インテグレーションの最適化/i)).toBeInTheDocument();
   });
 });

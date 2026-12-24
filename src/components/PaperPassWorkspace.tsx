@@ -8,7 +8,12 @@ import {
   DEMO_PASS3,
   INITIAL_LIBRARY,
 } from '@/lib/demo-data';
-import { matchLibraryToPaper, mergeInnerRing } from '@/lib/library-match';
+import {
+  extractReferencesSection,
+  matchLibraryToPaper,
+  mergeInnerRing,
+  normalizeForCitationMatch,
+} from '@/lib/library-match';
 import {
   generateNuggetsMarkdown,
   generatePass1Markdown,
@@ -31,8 +36,15 @@ import { ProviderSettingsModal } from './ProviderSettingsModal';
 import { IngestModal, IngestedPaperPayload } from './IngestModal';
 import { RemarkableDrawer } from './RemarkableDrawer';
 import { TriageModal } from './TriageModal';
-import { LibraryDrawer } from './LibraryDrawer';
-import { Compass, MessageSquareText, Hammer, Loader2 } from 'lucide-react';
+import { LibraryDrawer, NewLibraryEntryInput } from './LibraryDrawer';
+import {
+  Compass,
+  MessageSquareText,
+  Hammer,
+  Loader2,
+  BookmarkPlus,
+  BookmarkCheck,
+} from 'lucide-react';
 
 const PROVIDER_STORAGE_KEY = 'paperpass_provider_v1';
 const LIBRARY_STORAGE_KEY = 'paperpass_library_v1';
@@ -262,46 +274,106 @@ export function PaperPassWorkspace() {
     setActivePass(3);
   };
 
+  const persistLibrary = (nextLib: LibraryEntry[]) => {
+    setLibrary(nextLib);
+    try {
+      localStorage.setItem(LIBRARY_STORAGE_KEY, JSON.stringify(nextLib));
+    } catch {
+      // Fallback if localStorage quota is tight: strip cached referencesText and retry
+      try {
+        const compact = nextLib.map((entry) => {
+          const copy = { ...entry };
+          delete copy.referencesText;
+          return copy;
+        });
+        localStorage.setItem(LIBRARY_STORAGE_KEY, JSON.stringify(compact));
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+  };
+
+  const isSameLibraryTitle = (existingTitle: string, cleanTitle: string, normTitle: string) =>
+    normTitle
+      ? normalizeForCitationMatch(existingTitle) === normTitle
+      : existingTitle.replace(/\s+/g, ' ').trim().toLowerCase() === cleanTitle.toLowerCase();
+
   const handleSaveToLibrary = () => {
+    const cleanTitle = paper.title.replace(/\s+/g, ' ').trim();
+    const normTitle = normalizeForCitationMatch(cleanTitle);
+    const refsExcerpt = extractReferencesSection(paper.rawText);
     const newEntry: LibraryEntry = {
       id: paper.id,
-      title: paper.title,
+      title: cleanTitle,
       authors: paper.authors,
       year: paper.year,
       decision: pass1.decision,
       nuggetsCount: pass3.nuggets.filter((n) => n.status === 'kept').length,
       savedAt: new Date().toISOString().slice(0, 10),
       fiveCsSummary: pass1.fiveCs.contributions,
+      ...(refsExcerpt ? { referencesText: refsExcerpt } : {}),
     };
-    const nextLib = [newEntry, ...library.filter((l) => l.id !== newEntry.id)];
-    setLibrary(nextLib);
-    try {
-      localStorage.setItem(LIBRARY_STORAGE_KEY, JSON.stringify(nextLib));
-    } catch {
-      // ignore
-    }
+    const nextLib = [
+      newEntry,
+      ...library.filter(
+        (l) => l.id !== newEntry.id && !isSameLibraryTitle(l.title, cleanTitle, normTitle)
+      ),
+    ];
+    persistLibrary(nextLib);
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2500);
   };
 
-  const handleRemoveLibraryEntry = (id: string) => {
-    const nextLib = library.filter((l) => l.id !== id);
-    setLibrary(nextLib);
-    try {
-      localStorage.setItem(LIBRARY_STORAGE_KEY, JSON.stringify(nextLib));
-    } catch {
-      // ignore
-    }
+  const handleAddLibraryEntry = (input: NewLibraryEntryInput) => {
+    const cleanTitle = input.title.replace(/\s+/g, ' ').trim();
+    const normTitle = normalizeForCitationMatch(cleanTitle);
+    if (!cleanTitle) return;
+    const existing = library.find((l) => isSameLibraryTitle(l.title, cleanTitle, normTitle));
+    const newEntry: LibraryEntry = {
+      id: `lib-manual-${Date.now()}`,
+      title: cleanTitle,
+      authors: input.authors,
+      year: input.year,
+      decision: 'continue',
+      nuggetsCount: 0,
+      savedAt: new Date().toISOString().slice(0, 10),
+      fiveCsSummary: input.fiveCsSummary,
+      ...(existing?.referencesText ? { referencesText: existing.referencesText } : {}),
+    };
+    const nextLib = [
+      newEntry,
+      ...library.filter((l) => !isSameLibraryTitle(l.title, cleanTitle, normTitle)),
+    ];
+    persistLibrary(nextLib);
   };
+
+  const handleRemoveLibraryEntry = (id: string) => {
+    persistLibrary(library.filter((l) => l.id !== id));
+    setSavedNotice(false);
+  };
+
+  const isCurrentPaperInLibrary = useMemo(() => {
+    const cleanCurrent = paper.title.replace(/\s+/g, ' ').trim();
+    const currentNorm = normalizeForCitationMatch(cleanCurrent);
+    return library.some(
+      (l) => l.id === paper.id || isSameLibraryTitle(l.title, cleanCurrent, currentNorm)
+    );
+  }, [library, paper.id, paper.title]);
+
+  // Split expensive full-text + referencesText citation scan from pass1 state edits
+  // so typing in Five Cs or marking Background concepts never re-indexes the library.
+  const matchedLibrary = useMemo(
+    () => matchLibraryToPaper(paper, library),
+    [paper, library]
+  );
 
   // Live-merge deterministic matches between the current paper's full text (incl. References)
   // and the user's Personal Library so newly saved papers appear in the Inner Ring immediately.
   const effectivePass1 = useMemo<Pass1Data>(() => {
-    const matchedLibrary = matchLibraryToPaper(paper, library);
     const mergedInnerRing = mergeInnerRing(pass1.innerRing, matchedLibrary);
     if (mergedInnerRing === pass1.innerRing) return pass1;
     return { ...pass1, innerRing: mergedInnerRing };
-  }, [paper, pass1, library]);
+  }, [pass1, matchedLibrary]);
 
   return (
     <div className="min-h-screen">
@@ -326,14 +398,37 @@ export function PaperPassWorkspace() {
         )}
 
         {/* Unified Paper Title Header */}
-        <header className="mb-6">
-          <p className="text-xs font-medium text-stone-500">
-            {paper.venue} · {paper.year}
-          </p>
-          <h1 className="mt-1 font-serif text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
-            {paper.title}
-          </h1>
-          <p className="mt-1.5 text-sm text-stone-500">{paper.authors}</p>
+        <header className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-stone-500">
+              {paper.venue} · {paper.year}
+            </p>
+            <h1 className="mt-1 font-serif text-2xl font-semibold tracking-tight text-stone-900 sm:text-3xl">
+              {paper.title}
+            </h1>
+            <p className="mt-1.5 text-sm text-stone-500">{paper.authors}</p>
+          </div>
+          <button
+            type="button"
+            onClick={handleSaveToLibrary}
+            className={`no-print inline-flex shrink-0 items-center gap-1.5 self-start rounded-xl border px-3.5 py-2 text-xs font-medium transition-colors ${
+              isCurrentPaperInLibrary
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50'
+            }`}
+          >
+            {isCurrentPaperInLibrary ? (
+              <>
+                <BookmarkCheck className="h-3.5 w-3.5 text-emerald-600" />
+                {savedNotice ? 'Saved to Library!' : 'In Library'}
+              </>
+            ) : (
+              <>
+                <BookmarkPlus className="h-3.5 w-3.5 text-stone-500" />
+                Save to Library
+              </>
+            )}
+          </button>
         </header>
 
         {/* Big, Spacious, Modern 3-Pass Switcher (Directly Below Paper Title) */}
@@ -491,6 +586,7 @@ export function PaperPassWorkspace() {
         open={libraryOpen}
         entries={library}
         onClose={() => setLibraryOpen(false)}
+        onAdd={handleAddLibraryEntry}
         onRemove={handleRemoveLibraryEntry}
       />
     </div>

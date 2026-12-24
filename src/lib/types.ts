@@ -195,6 +195,7 @@ export interface LibraryEntry {
   nuggetsCount: number;
   savedAt: string;
   fiveCsSummary: string;
+  referencesText?: string;
 }
 
 export interface ModelPreset {

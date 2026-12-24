@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { matchLibraryToPaper, mergeInnerRing } from '@/lib/library-match';
+import {
+  extractReferencesSection,
+  matchLibraryToPaper,
+  mergeInnerRing,
+} from '@/lib/library-match';
 import type { ContextPaper, LibraryEntry, PaperDocument } from '@/lib/types';
 
 function makePaper(
-  overrides: Partial<Pick<PaperDocument, 'id' | 'title' | 'rawText'>> = {}
-): Pick<PaperDocument, 'id' | 'title' | 'rawText'> {
+  overrides: Partial<Pick<PaperDocument, 'id' | 'title' | 'rawText' | 'authors' | 'year'>> = {}
+): Pick<PaperDocument, 'id' | 'title' | 'rawText'> &
+  Partial<Pick<PaperDocument, 'authors' | 'year'>> {
   return {
     id: 'paper-brus-2025',
     title: 'An Empirical Study of Flaky CI Builds in OpenStack Code Reviews',
@@ -362,6 +367,147 @@ describe('matchLibraryToPaper', () => {
     expect(matchLibraryToPaper(paper, malformed)).toEqual([]);
     expect(matchLibraryToPaper({ id: 'p', title: 'T', rawText: '' }, malformed)).toEqual([]);
   });
+
+  it('supports bidirectional reverse-citation matching when a newer saved library paper cites the currently open older paper', () => {
+    const olderOpenPaper = makePaper({
+      id: 'paper-maipradit-2023',
+      title: 'Repeated Builds During Code Review: An Empirical Study of the OpenStack Community',
+      authors: 'Rungroj Maipradit, Hideaki Hata, Kenichi Matsumoto',
+      year: 2023,
+      rawText: [
+        'I. INTRODUCTION',
+        'Code review in OpenStack frequently triggers repeated CI builds.',
+        'VII. REFERENCES',
+        '[1] A. EarlyAuthor, "Foundational Continuous Integration Study," ICSE, 2018.',
+      ].join('\n'),
+    });
+
+    const newerLibraryEntry = makeLibraryEntry({
+      id: 'lib-brus-2025',
+      title: 'An Empirical Study of Flaky CI Builds in OpenStack Code Reviews',
+      authors: 'Anna Brus, Shane McIntosh',
+      year: 2025,
+      referencesText: [
+        'VII. REFERENCES',
+        '[10] K. Gallaba et al., "Lessons from Eight Years of Operational Data," ICSE, 2022.',
+        '[11] R. Maipradit, H. Hata, and K. Matsumoto, “Repeated Builds During Code\nReview: An Empirical Study of the Open-\nStack Community,” in Proc. MSR, 2023, pp. 1–11.',
+      ].join('\n'),
+    });
+
+    const matches = matchLibraryToPaper(olderOpenPaper, [newerLibraryEntry]);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toEqual({
+      id: 'lib-match-lib-brus-2025',
+      title: 'An Empirical Study of Flaky CI Builds in OpenStack Code Reviews',
+      authors: 'Anna Brus, Shane McIntosh',
+      year: 2025,
+      relation: "Cites this paper ([11]) — verified from your saved library paper's references.",
+      ring: 'inner',
+    });
+
+    // Reverse citation without a bracketed citation number falls back to generic reverse relation
+    const unnumberedLibraryEntry = makeLibraryEntry({
+      id: 'lib-unnumbered-2025',
+      title: 'Another Follow-Up Study on OpenStack Rechecks',
+      authors: 'B. Followup',
+      year: 2025,
+      referencesText:
+        'REFERENCES\nMaipradit, R., Hata, H., & Matsumoto, K. (2023). Repeated Builds During Code Review: An Empirical Study of the OpenStack Community. MSR.',
+    });
+    const unnumberedMatches = matchLibraryToPaper(olderOpenPaper, [unnumberedLibraryEntry]);
+    expect(unnumberedMatches).toHaveLength(1);
+    expect(unnumberedMatches[0].relation).toBe(
+      "Cites this paper — verified from your saved library paper's references."
+    );
+
+    // Reverse citation via Rule 3 (author surname + year + >=2 distinctive keywords) when title is reordered
+    const reorderedRefLibraryEntry = makeLibraryEntry({
+      id: 'lib-reordered-2025',
+      title: 'CI Build Overhead in Large Open Source Projects',
+      authors: 'C. Researcher',
+      year: 2025,
+      referencesText:
+        'REFERENCES\n[4] R. Maipradit et al., "OpenStack Community Repeated Rechecks During Code Review," MSR, 2023.',
+    });
+    const reorderedMatches = matchLibraryToPaper(olderOpenPaper, [reorderedRefLibraryEntry]);
+    expect(reorderedMatches).toHaveLength(1);
+    expect(reorderedMatches[0].relation).toBe(
+      "Cites this paper — verified from your saved library paper's references."
+    );
+
+    // Library paper without referencesText or unrelated referencesText does not falsely match
+    const unrelatedRefsEntry = makeLibraryEntry({
+      id: 'lib-unrelated-2025',
+      title: 'Unrelated Distributed Storage Study',
+      authors: 'D. Storage',
+      year: 2025,
+      referencesText: 'REFERENCES\n[1] L. Lamport, "Time, Clocks, and the Ordering of Events," 1978.',
+    });
+    expect(matchLibraryToPaper(olderOpenPaper, [unrelatedRefsEntry])).toEqual([]);
+  });
+});
+
+describe('extractReferencesSection', () => {
+  it('returns empty string for empty, whitespace-only, or non-string input', () => {
+    expect(extractReferencesSection('')).toBe('');
+    expect(extractReferencesSection('   \n\t  ')).toBe('');
+    expect(extractReferencesSection(null as unknown as string)).toBe('');
+    expect(extractReferencesSection(undefined as unknown as string)).toBe('');
+    expect(extractReferencesSection(12345 as unknown as string)).toBe('');
+  });
+
+  it('returns trimmed full text when rawText is shorter than or equal to maxChars', () => {
+    const shortText = '  I. Intro\nShort paper text.\nREFERENCES\n[1] A. Smith, 2020.  ';
+    expect(extractReferencesSection(shortText)).toBe(shortText.trim());
+    expect(extractReferencesSection(shortText, shortText.length)).toBe(shortText.trim());
+  });
+
+  it('extracts from the back-half REFERENCES heading in long text and caps at maxChars', () => {
+    const frontHalf = 'A'.repeat(12000);
+    const earlyToc = '\nREFERENCES\n'; // before 45% mark -> must be ignored
+    const midBody = 'B'.repeat(12000);
+    const refsSection =
+      'VII. REFERENCES\n[1] First Ref\n[11] R. Maipradit, "Repeated Builds During Code Review," 2023.\n' +
+      'C'.repeat(20000);
+    const longPaper = `${frontHalf}${earlyToc}${midBody}\n${refsSection}`;
+
+    const extracted = extractReferencesSection(longPaper, 18000);
+    expect(extracted.startsWith('VII. REFERENCES')).toBe(true);
+    expect(extracted).toContain('[11] R. Maipradit');
+    expect(extracted.length).toBeLessThanOrEqual(18000);
+  });
+
+  it('ignores wrapped prose starting with "References in..." and matches real back-half headings or falls back to tail', () => {
+    const bodyPrefix = 'Intro '.repeat(2500);
+    const wrappedProse =
+      '\nReferences in this section summarize earlier empirical findings.\n' +
+      'More prose '.repeat(1200);
+    const realRefs = '\nBIBLIOGRAPHY\n[2] Real Bibliography Entry, 2024.';
+    const withRealRefs = `${bodyPrefix}${wrappedProse}${realRefs}`;
+
+    const extractedWithHeading = extractReferencesSection(withRealRefs, 5000);
+    expect(extractedWithHeading.startsWith('BIBLIOGRAPHY')).toBe(true);
+    expect(extractedWithHeading).toContain('[2] Real Bibliography Entry');
+    expect(extractedWithHeading).not.toContain('References in this section');
+
+    // Without a real heading, wrapped prose "References in..." must NOT anchor extraction; falls back to tail
+    const withoutRealRefs = `${bodyPrefix}\nReferences in prior studies are discussed below.\n${'Z'.repeat(15000)}`;
+    const extractedFallback = extractReferencesSection(withoutRealRefs, 18000);
+    expect(extractedFallback).not.toContain('References in prior studies');
+    expect(extractedFallback.length).toBe(12000);
+    expect(extractedFallback).toBe('Z'.repeat(12000));
+  });
+
+  it('falls back to the tail (capped at min(12000, maxChars)) when no heading is present', () => {
+    const longNoHeading = 'X'.repeat(25000) + 'TAIL_MARKER_END';
+    const defaultTail = extractReferencesSection(longNoHeading);
+    expect(defaultTail.length).toBe(12000);
+    expect(defaultTail.endsWith('TAIL_MARKER_END')).toBe(true);
+
+    const smallMaxTail = extractReferencesSection(longNoHeading, 4000);
+    expect(smallMaxTail.length).toBe(4000);
+    expect(smallMaxTail.endsWith('TAIL_MARKER_END')).toBe(true);
+  });
 });
 
 describe('mergeInnerRing', () => {
@@ -456,5 +602,10 @@ describe('mergeInnerRing', () => {
   it('places verified library matches first and keeps remaining distinct AI inner-ring items afterwards', () => {
     const merged = mergeInnerRing([aiVerified], [matchedMaipradit]);
     expect(merged).toEqual([matchedMaipradit, aiVerified]);
+  });
+
+  it('returns empty string from extractReferencesSection when maxChars <= 0', () => {
+    expect(extractReferencesSection('Some body\nREFERENCES\n[1] Paper A.', 0)).toBe('');
+    expect(extractReferencesSection('Some body without heading.', -10)).toBe('');
   });
 });
