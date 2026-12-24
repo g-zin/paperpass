@@ -781,4 +781,234 @@ describe('PaperPassWorkspace UI integration', () => {
     expect(within(dialog).getByText(/تحليل أخطاء التكامل المستمر/i)).toBeInTheDocument();
     expect(within(dialog).getByText(/継続的インテグレーションの最適化/i)).toBeInTheDocument();
   });
+
+  it('supports multi-PDF / folder import in LibraryDrawer: filters non-PDFs, respects unchecked files, tolerates partial failure, deduplicates, and surfaces cited PDFs in Pass 1 Step 2', async () => {
+    const paperBodyWithRefs = [
+      'I. INTRODUCTION',
+      'We analyze repeated CI builds in OpenStack following prior work [11].',
+      '',
+      'VII. REFERENCES',
+      '[11] R. Maipradit, H. Hata, and K. Matsumoto, "Repeated Builds During Code Review: An Empirical Study of the OpenStack Community," in Proc. MSR, 2020.',
+    ].join('\n');
+
+    // Seed an existing entry with referencesText to verify batch deduplication preserves referencesText
+    localStorage.setItem(
+      'paperpass_library_v1',
+      JSON.stringify([
+        {
+          id: 'lib-existing-gallaba',
+          title: 'Accelerating Continuous Integration by Caching Environments',
+          authors: 'Kezia Gallaba',
+          year: 2021,
+          decision: 'continue',
+          nuggetsCount: 3,
+          savedAt: '2026-01-10',
+          fiveCsSummary: 'Old summary',
+          referencesText: 'REFERENCES\n[1] Existing preserved reference text.',
+        },
+      ])
+    );
+
+    const uploadedLibraryFiles: Array<{ name: string; mode: FormDataEntryValue | null }> = [];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const target = String(url);
+      if (target === '/api/ingest') {
+        if (init?.body instanceof FormData) {
+          const uploadedFile = init.body.get('file') as File;
+          const mode = init.body.get('mode');
+          uploadedLibraryFiles.push({ name: uploadedFile.name, mode });
+
+          if (uploadedFile.name === 'scanned_broken.pdf') {
+            return {
+              ok: false,
+              status: 422,
+              json: async () => ({
+                error: 'Could not extract text from this PDF (it may be scanned/image-only).',
+              }),
+            } as Response;
+          }
+          if (uploadedFile.name === 'maipradit_2020.pdf') {
+            return {
+              ok: true,
+              json: async () => ({
+                title: 'Repeated Builds During Code Review: An Empirical Study of the OpenStack Community',
+                authors: 'Rungroj Maipradit, Hideaki Hata, Kenichi Matsumoto',
+                year: 2020,
+                fiveCsSummary: 'Empirical study of repeated CI builds in OpenStack.',
+                referencesText: 'REFERENCES\n[1] Hilton et al.',
+              }),
+            } as Response;
+          }
+          if (uploadedFile.name === 'gallaba_dup.pdf') {
+            return {
+              ok: true,
+              json: async () => ({
+                title: 'Accelerating Continuous Integration by Caching Environments',
+                authors: 'Kezia Gallaba, Shane McIntosh',
+                year: 2021,
+                fiveCsSummary: 'Updated summary from folder import.',
+              }),
+            } as Response;
+          }
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            title: 'Brus et al. ASE 2025 Study',
+            rawText: paperBodyWithRefs,
+            sections: [
+              { id: 'sec-1', label: 'Sec. I', title: 'Introduction', excerpt: 'We analyze repeated CI builds.' },
+            ],
+          }),
+        } as Response;
+      }
+      if (target === '/api/agent') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { action?: string };
+        if (body.action === 'pass1') {
+          return {
+            ok: true,
+            json: async () => ({
+              title: 'Brus et al. ASE 2025 Study',
+              authors: 'Brus et al.',
+              year: 2025,
+              venue: 'ASE 2025',
+              abstract: 'We analyze repeated CI builds in OpenStack.',
+              sections: [
+                { id: 'sec-1', label: 'Sec. I', title: 'Introduction', excerpt: 'We analyze repeated CI builds.' },
+              ],
+              pass1: {
+                ...DEMO_PASS1,
+                innerRing: [],
+              },
+            }),
+          } as Response;
+        }
+      }
+      return { ok: true, json: async () => ({}) } as Response;
+    });
+
+    render(<PaperPassWorkspace />);
+
+    // Wait for localStorage hydration
+    fireEvent.click(screen.getByRole('button', { name: /Tools/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Personal Library/i })).toHaveTextContent('1');
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Tools/i }));
+
+    // Load a paper whose references cite Maipradit et al. [11]
+    fireEvent.click(screen.getByRole('button', { name: /Load Paper/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Paste Text/i }));
+    fireEvent.change(screen.getByPlaceholderText(/How to Read a Paper Using AI/i), {
+      target: { value: 'Brus et al. ASE 2025 Study' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Paste abstract and sections here/i), {
+      target: { value: paperBodyWithRefs },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Run Pass 1/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Brus et al\. ASE 2025 Study/i })).toBeInTheDocument();
+    });
+
+    // Open Pass 1 Step 2 (Context) — initially no library matches
+    fireEvent.click(screen.getByRole('button', { name: /Next: Context/i }));
+    expect(screen.getByText(/No linked papers in your library yet\./i)).toBeInTheDocument();
+
+    // Open Tools -> Personal Library
+    fireEvent.click(screen.getByRole('button', { name: /Tools/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Personal Library/i }));
+
+    const dialog = screen.getByRole('dialog', { name: /Personal Library/i });
+    const folderInput = within(dialog).getByLabelText(/Select folder of PDF files/i);
+
+    const pdfGood = new File(['%PDF-1.4 good'], 'maipradit_2020.pdf', { type: 'application/pdf' });
+    const pdfFail = new File(['%PDF-1.4 scan'], 'scanned_broken.pdf', { type: 'application/pdf' });
+    const pdfSkip = new File(['%PDF-1.4 skip'], 'unchecked_paper.pdf', { type: 'application/pdf' });
+    const pdfDup = new File(['%PDF-1.4 dup'], 'gallaba_dup.pdf', { type: 'application/pdf' });
+    const nonPdfTxt = new File(['readme notes'], 'notes.txt', { type: 'text/plain' });
+    const nonPdfPng = new File(['png'], 'diagram.png', { type: 'image/png' });
+
+    fireEvent.change(folderInput, {
+      target: { files: [pdfGood, pdfFail, pdfSkip, pdfDup, nonPdfTxt, nonPdfPng] },
+    });
+
+    // Non-PDFs are filtered out and reported
+    expect(within(dialog).getByText(/4 PDFs ready to import/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Skipped 2 non-PDF file\(s\)\./i)).toBeInTheDocument();
+    expect(within(dialog).queryByText('notes.txt')).not.toBeInTheDocument();
+
+    // Uncheck 1 staged PDF
+    const skipCheckbox = within(dialog).getByLabelText(/unchecked_paper\.pdf/i);
+    fireEvent.click(skipCheckbox);
+    expect(within(dialog).getByRole('button', { name: /Import 3 PDFs to Library/i })).toBeInTheDocument();
+
+    // Run sequential batch import
+    fireEvent.click(within(dialog).getByRole('button', { name: /Import 3 PDFs to Library/i }));
+
+    await waitFor(() => {
+      expect(
+        within(dialog).getByText(
+          /Imported 2 papers \(1 skipped: unreadable, scanned, or >18 MB PDF\)\./i
+        )
+      ).toBeInTheDocument();
+    });
+
+    // Confirm sequential uploads used mode=library and omitted the unchecked PDF
+    expect(uploadedLibraryFiles).toEqual([
+      { name: 'maipradit_2020.pdf', mode: 'library' },
+      { name: 'scanned_broken.pdf', mode: 'library' },
+      { name: 'gallaba_dup.pdf', mode: 'library' },
+    ]);
+
+    // Verify batch deduplication updated Gallaba in place without creating duplicates and preserved referencesText
+    const stored = JSON.parse(localStorage.getItem('paperpass_library_v1') || '[]') as LibraryEntry[];
+    expect(stored).toHaveLength(2);
+    const gallabaEntries = stored.filter((e) =>
+      e.title.includes('Accelerating Continuous Integration by Caching Environments')
+    );
+    expect(gallabaEntries).toHaveLength(1);
+    expect(gallabaEntries[0].authors).toBe('Kezia Gallaba, Shane McIntosh');
+    expect(gallabaEntries[0].nuggetsCount).toBe(3);
+    expect(gallabaEntries[0].referencesText).toBe('REFERENCES\n[1] Existing preserved reference text.');
+
+    // Close drawer -> imported cited paper immediately surfaces in Pass 1 Step 2 (In Your Library)
+    fireEvent.click(within(dialog).getByRole('button', { name: /Close library drawer/i }));
+    expect(screen.queryByText(/No linked papers in your library yet\./i)).not.toBeInTheDocument();
+    const inYourLibrarySection = screen.getByRole('heading', { name: /In Your Library/i })
+      .parentElement as HTMLElement;
+    expect(
+      within(inYourLibrarySection).getByText(
+        /Repeated Builds During Code Review: An Empirical Study of the OpenStack Community \(2020\)/i
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(inYourLibrarySection).getByText(
+        /Cited in this paper \(\[11\]\) — verified from full paper text & your personal library\./i
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('displays an error banner in LibraryDrawer when only non-PDF files are selected', () => {
+    render(<PaperPassWorkspace />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Tools/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Personal Library/i }));
+
+    const dialog = screen.getByRole('dialog', { name: /Personal Library/i });
+    const filesInput = within(dialog).getByLabelText(/Select multiple PDF files/i);
+
+    const txtFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+    const mdFile = new File(['# doc'], 'readme.md', { type: 'text/markdown' });
+
+    fireEvent.change(filesInput, {
+      target: { files: [txtFile, mdFile] },
+    });
+
+    expect(
+      within(dialog).getByText(/No PDF files were found in your selection\./i)
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/ready to import/i)).not.toBeInTheDocument();
+  });
 });

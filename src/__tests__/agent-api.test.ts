@@ -1,5 +1,7 @@
+// @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { POST } from '@/app/api/agent/route';
 import { POST as INGEST_POST } from '@/app/api/ingest/route';
 
@@ -392,5 +394,54 @@ describe('/api/ingest POST handler (IEEE & Academic Section Parsing)', () => {
     ]);
     expect(data.sections[3].title).toBe('Data Filtering');
     expect(data.sections[3].excerpt).toContain('pytest');
+  });
+
+  it('returns lightweight metadata JSON without pdfBase64, rawText, or sections when multipart PDF upload uses mode=library', async () => {
+    const pdfDoc = await PDFDocument.create();
+    pdfDoc.setTitle('Accelerating Continuous Integration by Caching Environments');
+    pdfDoc.setAuthor('Kezia Gallaba; Shane McIntosh');
+    pdfDoc.setCreationDate(new Date('2021-05-10T12:00:00Z'));
+
+    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const page = pdfDoc.addPage([612, 792]);
+    const lines = [
+      'Accelerating Continuous Integration by Caching Environments',
+      'Kezia Gallaba, Shane McIntosh',
+      'Abstract',
+      'Continuous integration builds frequently spend significant time reconstructing',
+      'unchanged build environments and downloading dependencies from scratch.',
+      'VII. REFERENCES',
+      '[1] M. Hilton et al., Usage, costs, and benefits of CI, ASE 2016.',
+    ];
+    lines.forEach((line, idx) => {
+      page.drawText(line, { x: 50, y: 740 - idx * 20, size: 11, font });
+    });
+
+    const pdfBytes = await pdfDoc.save();
+    const pdfFile = new File([Buffer.from(pdfBytes)], 'gallaba_2021.pdf', {
+      type: 'application/pdf',
+    });
+
+    const formData = new FormData();
+    formData.append('file', pdfFile);
+    formData.append('mode', 'library');
+
+    const req = new NextRequest('http://localhost:3000/api/ingest', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const res = await INGEST_POST(req);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+
+    expect(data.title).toBe('Accelerating Continuous Integration by Caching Environments');
+    expect(data.authors).toBe('Kezia Gallaba, Shane McIntosh');
+    expect(data.year).toBe(2021);
+    expect(data.fiveCsSummary).toContain('Continuous integration builds frequently spend');
+    expect(data.referencesText).toContain('M. Hilton');
+    expect(data).not.toHaveProperty('pdfBase64');
+    expect(data).not.toHaveProperty('rawText');
+    expect(data).not.toHaveProperty('sections');
   });
 });

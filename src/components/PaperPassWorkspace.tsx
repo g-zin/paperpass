@@ -274,8 +274,7 @@ export function PaperPassWorkspace() {
     setActivePass(3);
   };
 
-  const persistLibrary = (nextLib: LibraryEntry[]) => {
-    setLibrary(nextLib);
+  const writeLibraryStorage = (nextLib: LibraryEntry[]) => {
     try {
       localStorage.setItem(LIBRARY_STORAGE_KEY, JSON.stringify(nextLib));
     } catch {
@@ -291,6 +290,14 @@ export function PaperPassWorkspace() {
         // ignore storage quota errors
       }
     }
+  };
+
+  const updateLibrary = (updater: (prev: LibraryEntry[]) => LibraryEntry[]) => {
+    setLibrary((prev) => {
+      const nextLib = updater(prev);
+      writeLibraryStorage(nextLib);
+      return nextLib;
+    });
   };
 
   const isSameLibraryTitle = (existingTitle: string, cleanTitle: string, normTitle: string) =>
@@ -313,42 +320,68 @@ export function PaperPassWorkspace() {
       fiveCsSummary: pass1.fiveCs.contributions,
       ...(refsExcerpt ? { referencesText: refsExcerpt } : {}),
     };
-    const nextLib = [
+    updateLibrary((prev) => [
       newEntry,
-      ...library.filter(
+      ...prev.filter(
         (l) => l.id !== newEntry.id && !isSameLibraryTitle(l.title, cleanTitle, normTitle)
       ),
-    ];
-    persistLibrary(nextLib);
+    ]);
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 2500);
   };
 
+  const handleAddLibraryEntries = (inputs: NewLibraryEntryInput[]) => {
+    if (!Array.isArray(inputs) || inputs.length === 0) return;
+    const savedAt = new Date().toISOString().slice(0, 10);
+    const now = Date.now();
+    const genericSummary = 'Imported from PDF into Personal Library.';
+
+    updateLibrary((prev) => {
+      let nextLib = [...prev];
+
+      inputs.forEach((input, idx) => {
+        const cleanTitle = input.title.replace(/\s+/g, ' ').trim();
+        const normTitle = normalizeForCitationMatch(cleanTitle);
+        if (!cleanTitle) return;
+
+        const existing = nextLib.find((l) => isSameLibraryTitle(l.title, cleanTitle, normTitle));
+        const refsText = input.referencesText || existing?.referencesText;
+        const resolvedAuthors =
+          input.authors === 'Unknown Authors' && existing?.authors && existing.authors !== 'Unknown Authors'
+            ? existing.authors
+            : input.authors;
+        const resolvedSummary =
+          input.fiveCsSummary === genericSummary && existing?.fiveCsSummary
+            ? existing.fiveCsSummary
+            : input.fiveCsSummary;
+
+        const newEntry: LibraryEntry = {
+          id: existing?.id ?? `lib-import-${now}-${idx}`,
+          title: cleanTitle,
+          authors: resolvedAuthors,
+          year: input.year,
+          decision: existing?.decision ?? 'continue',
+          nuggetsCount: existing?.nuggetsCount ?? 0,
+          savedAt,
+          fiveCsSummary: resolvedSummary,
+          ...(refsText ? { referencesText: refsText } : {}),
+        };
+        nextLib = [
+          newEntry,
+          ...nextLib.filter((l) => !isSameLibraryTitle(l.title, cleanTitle, normTitle)),
+        ];
+      });
+
+      return nextLib;
+    });
+  };
+
   const handleAddLibraryEntry = (input: NewLibraryEntryInput) => {
-    const cleanTitle = input.title.replace(/\s+/g, ' ').trim();
-    const normTitle = normalizeForCitationMatch(cleanTitle);
-    if (!cleanTitle) return;
-    const existing = library.find((l) => isSameLibraryTitle(l.title, cleanTitle, normTitle));
-    const newEntry: LibraryEntry = {
-      id: `lib-manual-${Date.now()}`,
-      title: cleanTitle,
-      authors: input.authors,
-      year: input.year,
-      decision: 'continue',
-      nuggetsCount: 0,
-      savedAt: new Date().toISOString().slice(0, 10),
-      fiveCsSummary: input.fiveCsSummary,
-      ...(existing?.referencesText ? { referencesText: existing.referencesText } : {}),
-    };
-    const nextLib = [
-      newEntry,
-      ...library.filter((l) => !isSameLibraryTitle(l.title, cleanTitle, normTitle)),
-    ];
-    persistLibrary(nextLib);
+    handleAddLibraryEntries([input]);
   };
 
   const handleRemoveLibraryEntry = (id: string) => {
-    persistLibrary(library.filter((l) => l.id !== id));
+    updateLibrary((prev) => prev.filter((l) => l.id !== id));
     setSavedNotice(false);
   };
 
@@ -587,6 +620,7 @@ export function PaperPassWorkspace() {
         entries={library}
         onClose={() => setLibraryOpen(false)}
         onAdd={handleAddLibraryEntry}
+        onAddMany={handleAddLibraryEntries}
         onRemove={handleRemoveLibraryEntry}
       />
     </div>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { lookup } from 'node:dns/promises';
-import { extractText } from 'unpdf';
+import { extractText, getDocumentProxy, getMeta } from 'unpdf';
+import { extractPaperMetadataFromPdfText, PdfMetaInfo } from '@/lib/pdf-metadata';
 
 const MAX_PDF_BYTES = 18 * 1024 * 1024; // 18 MB
 
@@ -221,13 +222,40 @@ export async function POST(req: NextRequest) {
 
       const arrayBuffer = await file.arrayBuffer();
       const bytes = new Uint8Array(arrayBuffer);
-      const { text } = await extractText(bytes, { mergePages: true });
-      const cleanText = (text || '').trim();
+      const isLibraryMode = formData.get('mode') === 'library';
+
+      // Parse the PDF once via a shared proxy (using a copy in normal mode so `bytes`
+      // stays intact for base64 encoding if PDF.js transfers/detaches its ArrayBuffer).
+      const pdf = await getDocumentProxy(isLibraryMode ? bytes : bytes.slice());
+      let cleanText = '';
+      let metaInfo: PdfMetaInfo | undefined;
+      try {
+        if (isLibraryMode) {
+          const [textResult, metaResult] = await Promise.all([
+            extractText(pdf, { mergePages: true }),
+            getMeta(pdf).catch(() => ({ info: undefined })),
+          ]);
+          cleanText = (textResult.text || '').trim();
+          metaInfo = metaResult?.info;
+        } else {
+          const textResult = await extractText(pdf, { mergePages: true });
+          cleanText = (textResult.text || '').trim();
+        }
+      } finally {
+        await pdf.loadingTask?.destroy().catch(() => {});
+      }
+
       if (!cleanText) {
         return NextResponse.json(
           { error: 'Could not extract text from this PDF (it may be scanned/image-only).' },
           { status: 422 }
         );
+      }
+
+      // Lightweight metadata-only mode for multi-PDF / folder Personal Library import
+      if (isLibraryMode) {
+        const extracted = extractPaperMetadataFromPdfText(cleanText, file.name, metaInfo);
+        return NextResponse.json(extracted);
       }
 
       const titleGuess = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ');
