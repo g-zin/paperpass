@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   DEMO_PAPER,
   DEMO_PASS1,
@@ -8,6 +8,7 @@ import {
   DEMO_PASS3,
   INITIAL_LIBRARY,
 } from '@/lib/demo-data';
+import { matchLibraryToPaper, mergeInnerRing } from '@/lib/library-match';
 import {
   generateNuggetsMarkdown,
   generatePass1Markdown,
@@ -130,7 +131,14 @@ export function PaperPassWorkspace() {
         if (savedLib) {
           const parsedLib = JSON.parse(savedLib);
           if (Array.isArray(parsedLib)) {
-            setLibrary(parsedLib as LibraryEntry[]);
+            const validLib = parsedLib.filter(
+              (item): item is LibraryEntry =>
+                !!item &&
+                typeof item === 'object' &&
+                typeof item.id === 'string' &&
+                typeof item.title === 'string'
+            );
+            setLibrary(validLib);
           }
         }
       } catch {
@@ -183,7 +191,10 @@ export function PaperPassWorkspace() {
           config: providerConfig,
           paperTitle: payload.title,
           paperText: payload.rawText,
-          libraryTitles: library.map((l) => `${l.title} (${l.year})`),
+          libraryTitles: library.map((l) => {
+            const cleanTitle = l.title.replace(/\s+/g, ' ').trim();
+            return l.authors ? `${cleanTitle} — ${l.authors} (${l.year})` : `${cleanTitle} (${l.year})`;
+          }),
         }),
       });
       const data = await res.json();
@@ -283,6 +294,15 @@ export function PaperPassWorkspace() {
     }
   };
 
+  // Live-merge deterministic matches between the current paper's full text (incl. References)
+  // and the user's Personal Library so newly saved papers appear in the Inner Ring immediately.
+  const effectivePass1 = useMemo<Pass1Data>(() => {
+    const matchedLibrary = matchLibraryToPaper(paper, library);
+    const mergedInnerRing = mergeInnerRing(pass1.innerRing, matchedLibrary);
+    if (mergedInnerRing === pass1.innerRing) return pass1;
+    return { ...pass1, innerRing: mergedInnerRing };
+  }, [paper, pass1, library]);
+
   return (
     <div className="min-h-screen">
       <TopBar
@@ -369,17 +389,22 @@ export function PaperPassWorkspace() {
           <Pass1View
             key={paper.id}
             paper={paper}
-            pass1={pass1}
+            pass1={effectivePass1}
             verifiedCs={verifiedCs}
             onToggleVerifyC={(key) =>
               setVerifiedCs((prev) => ({ ...prev, [key]: !prev[key] }))
             }
-            onUpdatePass1={setPass1}
+            onUpdatePass1={(next) =>
+              setPass1((prev) => ({
+                ...next,
+                innerRing: prev.innerRing,
+              }))
+            }
             onProceedToPass2={() => setActivePass(2)}
             onExportMarkdown={() =>
               downloadTextFile(
                 `${paper.id}-Pass1.md`,
-                generatePass1Markdown(paper, pass1)
+                generatePass1Markdown(paper, effectivePass1)
               )
             }
           />
@@ -391,8 +416,8 @@ export function PaperPassWorkspace() {
             paper={paper}
             pass2={pass2}
             relatedPaperTitles={[
-              ...pass1.innerRing.map((p) => `${p.title} (${p.year})`),
-              ...pass1.outerRingReferences.map((p) => `${p.title} (${p.year})`),
+              ...effectivePass1.innerRing.map((p) => `${p.title} (${p.year})`),
+              ...effectivePass1.outerRingReferences.map((p) => `${p.title} (${p.year})`),
             ]}
             providerConfig={providerConfig}
             onUpdatePass2={setPass2}
@@ -411,7 +436,10 @@ export function PaperPassWorkspace() {
             key={paper.id}
             paper={paper}
             pass3={pass3}
-            libraryTitles={library.map((l) => `${l.title} (${l.year})`)}
+            libraryTitles={library.map((l) => {
+              const cleanTitle = l.title.replace(/\s+/g, ' ').trim();
+              return l.authors ? `${cleanTitle} — ${l.authors} (${l.year})` : `${cleanTitle} (${l.year})`;
+            })}
             pass2Summary={pass2.userSummary}
             providerConfig={providerConfig}
             onUpdatePass3={setPass3}
@@ -448,7 +476,7 @@ export function PaperPassWorkspace() {
       <RemarkableDrawer
         open={remarkableOpen}
         paper={paper}
-        pass1={pass1}
+        pass1={effectivePass1}
         importedAnnotations={importedAnnotations}
         onClose={() => setRemarkableOpen(false)}
         onImported={setImportedAnnotations}

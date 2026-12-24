@@ -35,14 +35,52 @@ Two non-negotiable principles:
 
 Always respond with strictly valid JSON matching the requested schema when asked for structured output. No markdown fences around JSON.`;
 
+/**
+ * Preserves BOTH the paper's main body AND its References/Bibliography section
+ * when truncating long papers for Pass 1, so citation & library-ring matching
+ * never loses the bibliography.
+ */
+export function buildPass1PaperExcerpt(paperText: string, maxChars = 56000): string {
+  if (paperText.length <= maxChars) {
+    return paperText;
+  }
+
+  // Match standalone REFERENCES / BIBLIOGRAPHY heading lines (or collapsed heading before "[1]"),
+  // using horizontal whitespace only so wrapped prose lines like "References in..." cannot hijack it.
+  const refHeadingRe =
+    /(?:^|\r?\n)[ \t]*(?:[IVX\d]+\.?[ \t]+)?(?:REFERENCES|BIBLIOGRAPHY)[ \t]*(?=\r?\n|$|[ \t]+\[1\])/gi;
+  let lastRefIndex = -1;
+  let match: RegExpExecArray | null;
+  while ((match = refHeadingRe.exec(paperText)) !== null) {
+    // Only treat headings in the back half of the paper as the real bibliography
+    if (match.index >= Math.floor(paperText.length * 0.45)) {
+      lastRefIndex = match.index;
+    }
+  }
+
+  const bodyBudget = Math.floor(maxChars * 0.68);
+  const refsBudget = maxChars - bodyBudget;
+
+  if (lastRefIndex !== -1 && lastRefIndex > bodyBudget) {
+    const body = paperText.slice(0, bodyBudget).trimEnd();
+    const refs = paperText.slice(lastRefIndex, lastRefIndex + refsBudget).trimStart();
+    return `${body}\n\n[... middle section omitted for length; References preserved below ...]\n\n${refs}`;
+  }
+
+  const tailBudget = Math.min(16000, refsBudget);
+  const headBudget = maxChars - tailBudget;
+  return `${paperText.slice(0, headBudget).trimEnd()}\n\n[... middle section omitted for length ...]\n\n${paperText.slice(-tailBudget).trimStart()}`;
+}
+
 export function buildPass1Prompt(paperText: string, libraryTitles: string[]): string {
-  const truncated = paperText.slice(0, 48000);
+  const truncated = buildPass1PaperExcerpt(paperText);
   const libList = libraryTitles.length > 0 ? libraryTitles.join('; ') : 'None yet';
 
   return `Execute Pass 1 (Converge) on this paper using Keshav & Ganjali (2026):
 1. Background prompt: "${KESHAV_PROMPTS.pass1Background}"
 2. Context prompt: "${KESHAV_PROMPTS.pass1Context}"
    Reader's current library: ${libList}
+   Check the preserved References/Bibliography section carefully to detect ANY papers from the reader's library that this paper cites (matching title, authors, or year) and include them in "innerRing" with their exact reference number when present.
 3. Highlights prompt: "${KESHAV_PROMPTS.pass1Highlights}"
 4. Draft the Five Cs (Category, Context, Correctness, Contributions, Clarity) and a Pass 2 reading plan.
 

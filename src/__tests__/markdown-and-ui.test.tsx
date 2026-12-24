@@ -465,4 +465,121 @@ describe('PaperPassWorkspace UI integration', () => {
       model: 'gemini-4-hydrogen-high',
     });
   });
+
+  it('sends library authors to Pass 1 API and live-displays deterministically matched library references in Pass 1 Step 2', async () => {
+    localStorage.setItem(
+      'paperpass_library_v1',
+      JSON.stringify([
+        {
+          id: 'lib-maipradit-2020',
+          title: 'Repeated Builds During Code Review:\nAn Empirical Study of the OpenStack Community',
+          authors: 'Rungroj Maipradit, Hideaki Hata, Kenichi Matsumoto',
+          year: 2020,
+          decision: 'continue',
+          nuggetsCount: 2,
+          savedAt: '2026-02-01',
+          fiveCsSummary: 'Analyzes repeated builds in OpenStack code review.',
+        },
+      ])
+    );
+
+    const paperBodyWithRefs = [
+      'I. INTRODUCTION',
+      'We investigate repeated CI rechecks in OpenStack code reviews [11].',
+      '',
+      'VII. REFERENCES',
+      '[11] R. Maipradit, H. Hata, and K. Matsumoto, "Repeated Builds During Code Review: An Empirical Study of the OpenStack Community," in Proc. MSR, 2020.',
+    ].join('\n');
+
+    let capturedLibraryTitles: string[] | undefined;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const target = String(url);
+      if (target === '/api/ingest') {
+        return {
+          ok: true,
+          json: async () => ({
+            title: 'Brus et al. ASE 2025 Study',
+            rawText: paperBodyWithRefs,
+            sections: [
+              { id: 'sec-1', label: 'Sec. I', title: 'Introduction', excerpt: 'We investigate repeated CI rechecks.' },
+            ],
+          }),
+        } as Response;
+      }
+      if (target === '/api/agent') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          action?: string;
+          libraryTitles?: string[];
+        };
+        if (body.action === 'pass1') {
+          capturedLibraryTitles = body.libraryTitles;
+          return {
+            ok: true,
+            json: async () => ({
+              title: 'Brus et al. ASE 2025 Study',
+              authors: 'Brus et al.',
+              year: 2025,
+              venue: 'ASE 2025',
+              abstract: 'We investigate repeated CI rechecks in OpenStack code reviews.',
+              sections: [
+                { id: 'sec-1', label: 'Sec. I', title: 'Introduction', excerpt: 'We investigate repeated CI rechecks.' },
+              ],
+              pass1: {
+                ...DEMO_PASS1,
+                innerRing: [
+                  {
+                    id: 'in-ai-truncated',
+                    title: 'Repeated Builds During Code Review: An Empirical Study of the OpenStack Community',
+                    authors: 'Maipradit et al.',
+                    year: 2020,
+                    relation: 'Citation cannot be verified because references were truncated.',
+                    ring: 'inner',
+                  },
+                ],
+              },
+            }),
+          } as Response;
+        }
+      }
+      return { ok: true, json: async () => ({}) } as Response;
+    });
+
+    render(<PaperPassWorkspace />);
+
+    // Allow microtask localStorage hydration to settle before ingesting
+    fireEvent.click(screen.getByRole('button', { name: /Tools/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Personal Library/i })).toHaveTextContent('1');
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Tools/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Load Paper/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Paste Text/i }));
+    fireEvent.change(screen.getByPlaceholderText(/How to Read a Paper Using AI/i), {
+      target: { value: 'Brus et al. ASE 2025 Study' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Paste abstract and sections here/i), {
+      target: { value: paperBodyWithRefs },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Run Pass 1/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Brus et al\. ASE 2025 Study/i })).toBeInTheDocument();
+    });
+
+    expect(capturedLibraryTitles).toEqual([
+      'Repeated Builds During Code Review: An Empirical Study of the OpenStack Community — Rungroj Maipradit, Hideaki Hata, Kenichi Matsumoto (2020)',
+    ]);
+
+    // Step 1 -> Step 2: Context should display the upgraded deterministic [11] inner-ring match
+    fireEvent.click(screen.getByRole('button', { name: /Next: Context/i }));
+    expect(screen.getByRole('heading', { name: /Place in Context/i })).toBeInTheDocument();
+    expect(
+      screen.getByText(/Repeated Builds During Code Review: An Empirical Study of the OpenStack Community/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Cited in this paper \(\[11\]\) — verified from full paper text & your personal library\./i)
+    ).toBeInTheDocument();
+  });
 });

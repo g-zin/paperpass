@@ -23,6 +23,7 @@ import {
 import {
   KESHAV_PROMPTS,
   SYSTEM_PRINCIPLES,
+  buildPass1PaperExcerpt,
   buildPass1Prompt,
   buildPass2ConnectionsPrompt,
   buildPass2EvaluatePrompt,
@@ -289,6 +290,89 @@ describe('Keshav & Ganjali (2026) exact prompts and builders', () => {
       expect(prompt).toContain('Sec.');
       expect(prompt).not.toContain('§');
     }
+  });
+});
+
+describe('buildPass1PaperExcerpt', () => {
+  it('returns short and exact-boundary paper text untouched', () => {
+    const shortPaper = 'I. Introduction\nShort paper text.\n\nREFERENCES\n[1] Keshav (2007).';
+    expect(buildPass1PaperExcerpt(shortPaper)).toBe(shortPaper);
+
+    const exactBoundary = 'A'.repeat(56000);
+    expect(buildPass1PaperExcerpt(exactBoundary, 56000)).toBe(exactBoundary);
+  });
+
+  it('preserves BOTH main body and full REFERENCES section for long (>56k char) papers like Brus et al. ASE 2025', () => {
+    const intro = 'I. INTRODUCTION\nBrus et al. ASE 2025 body start. '.padEnd(1200, 'x');
+    const middle = '\nII. METHODOLOGY\n' + 'M'.repeat(58000);
+    const refs =
+      '\nVII. REFERENCES\n' +
+      '[10] K. Gallaba et al., "Lessons from Eight Years of Operational Data," ICSE 2022.\n' +
+      '[11] R. Maipradit, H. Hata, and K. Matsumoto, "Repeated Builds During Code Review: An Empirical Study of the OpenStack Community," MSR 2020.\n' +
+      '[12] Z. Zeng et al., "How Trustworthy is Your CI Accelerator?" IEEE Software 2024.\n' +
+      'R'.repeat(12000);
+    const longPaper = intro + middle + refs;
+    expect(longPaper.length).toBeGreaterThan(70000);
+
+    const excerpt = buildPass1PaperExcerpt(longPaper, 56000);
+    expect(excerpt).toContain('Brus et al. ASE 2025 body start.');
+    expect(excerpt).toContain('[... middle section omitted for length; References preserved below ...]');
+    expect(excerpt).toContain('VII. REFERENCES');
+    expect(excerpt).toContain(
+      '[11] R. Maipradit, H. Hata, and K. Matsumoto, "Repeated Builds During Code Review: An Empirical Study of the OpenStack Community," MSR 2020.'
+    );
+    expect(excerpt.length).toBeLessThanOrEqual(56200);
+  });
+
+  it('ignores an early mention of "References" in the first half and anchors on the back-half BIBLIOGRAPHY/REFERENCES heading', () => {
+    const earlyPart =
+      'I. INTRODUCTION\nSee the section titled\nReferences\nlater in this paper.\n' + 'A'.repeat(50000);
+    const bibliography =
+      '\nBIBLIOGRAPHY\n[11] Maipradit et al., Repeated Builds During Code Review (2020).\n' + 'B'.repeat(10000);
+    const fullText = earlyPart + bibliography;
+
+    const excerpt = buildPass1PaperExcerpt(fullText, 56000);
+    expect(excerpt).toContain('[... middle section omitted for length; References preserved below ...]');
+    expect(excerpt).toContain('BIBLIOGRAPHY');
+    expect(excerpt).toContain('[11] Maipradit et al., Repeated Builds During Code Review (2020).');
+  });
+
+  it('preserves head and tail when a long paper has no REFERENCES or BIBLIOGRAPHY heading', () => {
+    const headMarker = 'HEAD_START_TOKEN ';
+    const tailMarker = ' TAIL_END_CITATION_11';
+    const longNoRefs = headMarker + 'X'.repeat(65000) + tailMarker;
+
+    const excerpt = buildPass1PaperExcerpt(longNoRefs, 56000);
+    expect(excerpt).toContain(headMarker);
+    expect(excerpt).toContain('[... middle section omitted for length ...]');
+    expect(excerpt).toContain(tailMarker);
+    expect(excerpt).not.toContain('References preserved below');
+  });
+
+  it('wires buildPass1PaperExcerpt and reference-checking instructions into buildPass1Prompt', () => {
+    const longPaper =
+      'I. INTRODUCTION\nStart of long paper.\n' +
+      'B'.repeat(62000) +
+      '\nREFERENCES\n[11] R. Maipradit et al., "Repeated Builds During Code Review: An Empirical Study of the OpenStack Community," 2020.';
+
+    const prompt = buildPass1Prompt(longPaper, [
+      'Repeated Builds During Code Review: An Empirical Study of the OpenStack Community — Rungroj Maipradit (2020)',
+    ]);
+    expect(prompt).toContain('Check the preserved References/Bibliography section carefully');
+    expect(prompt).toContain('[11] R. Maipradit et al.');
+  });
+
+  it('does not let wrapped prose or reference titles starting with "References" hijack the real REFERENCES heading', () => {
+    const longPaper =
+      'I. INTRODUCTION\nBody text.\n' +
+      'X'.repeat(58000) +
+      '\nREFERENCES\n' +
+      '[11] R. Maipradit et al., "Repeated Builds During Code Review: An Empirical Study of the OpenStack Community," ASE 2023.\n' +
+      '[42] J. Smith, "A Survey of\nReferences in Software Engineering," ICSE 2024.';
+
+    const excerpt = buildPass1PaperExcerpt(longPaper, 56000);
+    expect(excerpt).toContain('[11] R. Maipradit et al.');
+    expect(excerpt).toContain('[42] J. Smith');
   });
 });
 
