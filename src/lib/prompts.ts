@@ -110,6 +110,34 @@ PAPER TEXT:
 ${truncated}`;
 }
 
+export function buildPass2StoryPrompt(paperText: string): string {
+  const excerpt = buildPass1PaperExcerpt(paperText, 40000);
+
+  return `Create a casual, high-school-level plain-English story brief to orient the reader right BEFORE Pass 2 deep reading.
+Rules:
+- Explain the paper like a clear, engaging story told to a smart high-school student.
+- Translate EVERY technical term into simple everyday language (include 4–6 key terms in "jargonGlossary").
+- Include one memorable everyday "analogy" that makes the paper's core finding click immediately.
+- Stay 100% faithful to the paper's real numbers, dataset, and claims — never invent findings. Always write "Sec." / "Secs." (never "§").
+- Keep "watchOutFor" to 3 gentle critical-reading questions/blind spots to look for during Pass 2 (without spoiling section-by-section Socratic Q&A answers).
+
+Return ONLY strictly valid RFC 8259 JSON (escape inner double quotes as \\" and no raw unescaped newlines inside strings):
+{
+  "headline": "One punchy casual sentence summarizing the whole story",
+  "setting": "2–3 simple sentences explaining the world/context with zero heavy jargon",
+  "problem": "2–3 simple sentences explaining the pain point or trap",
+  "bigIdea": "2–3 simple sentences explaining what the authors decided to test or build",
+  "howTested": "2–3 simple sentences explaining the dataset and method in everyday terms",
+  "discoveries": ["2–4 crisp plain-English discoveries grounded in the paper's real numbers"],
+  "analogy": "One vivid everyday analogy (e.g. school, kitchen, sports, vending machine) that explains the main takeaway",
+  "watchOutFor": ["3 concise critical-reading things to check closely during Pass 2"],
+  "jargonGlossary": [{ "term": "Technical term", "plain": "Simple high-school-level meaning" }]
+}
+
+PAPER TEXT:
+${excerpt}`;
+}
+
 export function buildPass2QuestionPrompt(
   sectionLabel: string,
   sectionTitle: string,

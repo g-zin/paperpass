@@ -1,5 +1,6 @@
 import {
   PaperDocument,
+  PaperStoryBrief,
   Pass1Data,
   Pass2Data,
   Pass3Data,
@@ -627,6 +628,37 @@ export const DEMO_TRIAGE: TriageResult = {
       title: 'Attention Is All You Need (NeurIPS 2017)',
       reason: 'Foundational deep-learning architecture outlier outside software engineering CI.',
     },
+  ],
+};
+
+export const DEMO_PASS2_STORY: PaperStoryBrief = {
+  headline:
+    'Trying to speed up software testing by skipping tests can backfire — rule-based shortcuts catch far more real bugs than AI guesswork.',
+  setting:
+    'When programmers update code, an automated test robot (Continuous Integration, or CI) runs hundreds of checks to make sure nothing broke. Running every single check on every tiny edit takes a long time and burns lots of server money.',
+  problem:
+    'To save time, companies use "CI accelerators" that skip tests they think are unnecessary. But if an accelerator skips the exact test that would have caught a real bug, broken code slips through — making the speedup untrustworthy.',
+  bigIdea:
+    'The authors asked a simple question: when a code change actually breaks something, how often do two popular shortcut styles — strict code-dependency rules (Program Analysis) vs. AI prediction (Machine Learning) — still catch the failure?',
+  howTested:
+    'They picked 10 active Python open-source projects, gathered 50 real failing code changes and 50 passing ones per project (1,000 commits total), and replayed each change three ways: running every test normally, using a rule-based accelerator (YourBase), and using an ML predictor.',
+  discoveries: [
+    'On failing code changes, the rule-based shortcut (Program Analysis) agreed with the full test suite 43.83 percentage points more often than the AI shortcut (Machine Learning).',
+    'Neither shortcut was perfect everywhere — trustworthiness varied a lot from project to project, showing there is no one-size-fits-all accelerator.',
+    'Machine learning shortcuts struggled most when a bug only broke 1 or 2 specific tests, because skipping even one key test hides the failure.',
+  ],
+  analogy:
+    'Think of airport security trying to move lines faster: Program Analysis checks every bag that actually connects to a flagged flight (following strict rules), while Machine Learning guesses which bags look risky from past patterns — faster, but way easier to miss a rare hidden item.',
+  watchOutFor: [
+    'All 10 projects are Python repositories using pytest — check whether the results might change for compiled languages like C++ or Java.',
+    'Notice why the authors had to manually label failing commits instead of blindly trusting GitHub status badges (Sec. II-C).',
+    'Watch how the ML model was trained and tuned — could better features or thresholds narrow the 43.83-point gap?',
+  ],
+  jargonGlossary: [
+    { term: 'Continuous Integration (CI)', plain: 'An automated robot that compiles and tests code every time a developer saves a change.' },
+    { term: 'CI Accelerator', plain: 'A smart shortcut tool that skips tests it thinks are unaffected to make builds finish faster.' },
+    { term: 'Program Analysis (PA)', plain: 'Tracing exact links in the code (which functions call which tests) using deterministic rules.' },
+    { term: 'Build Alignment', plain: 'Whether the fast shortcut gives the exact same PASS/FAIL verdict as running all tests.' },
   ],
 };
 

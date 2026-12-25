@@ -5,6 +5,7 @@ import {
   DEMO_PAPER,
   DEMO_PASS1,
   DEMO_PASS2_CONNECTIONS,
+  DEMO_PASS2_STORY,
   DEMO_PASS3,
 } from '@/lib/demo-data';
 import {
@@ -1010,5 +1011,232 @@ describe('PaperPassWorkspace UI integration', () => {
       within(dialog).getByText(/No PDF files were found in your selection\./i)
     ).toBeInTheDocument();
     expect(within(dialog).queryByText(/ready to import/i)).not.toBeInTheDocument();
+  });
+
+  it('renders Pass 2 Plain-English Story Mode sections, analogy, glossary, watch-outs, Hide/Show toggle, Regenerate, and paper-switch reset', async () => {
+    let storyCallCount = 0;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const target = String(url);
+      if (target === '/api/agent') {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { action?: string };
+        if (body.action === 'pass2_story') {
+          storyCallCount += 1;
+          if (storyCallCount === 1) {
+            return {
+              ok: true,
+              json: async () => ({
+                ...DEMO_PASS2_STORY,
+                headline: 'First Story: CI shortcuts in §I–§IV explained simply.',
+                discoveries: [...DEMO_PASS2_STORY.discoveries, '', 123],
+                jargonGlossary: [
+                  ...DEMO_PASS2_STORY.jargonGlossary,
+                  { term: 'Broken entry' },
+                  null,
+                ],
+              }),
+            } as Response;
+          }
+          return {
+            ok: true,
+            json: async () => ({
+              ...DEMO_PASS2_STORY,
+              headline: 'Regenerated Story: Fresh plain-English walkthrough.',
+            }),
+          } as Response;
+        }
+        if (body.action === 'pass1') {
+          return {
+            ok: true,
+            json: async () => ({
+              title: 'Switched Paper Title',
+              authors: 'Jane Doe',
+              year: 2025,
+              venue: 'ICSE 2025',
+              abstract: 'Switched paper abstract.',
+              sections: [
+                { id: 'sec-new-1', label: 'Sec. I', title: 'Intro', excerpt: 'Switched excerpt.' },
+              ],
+              pass1: DEMO_PASS1,
+            }),
+          } as Response;
+        }
+      }
+      if (target === '/api/ingest') {
+        return {
+          ok: true,
+          json: async () => ({
+            title: 'Switched Paper Title',
+            rawText: 'I. Intro\nSwitched paper text.',
+            sections: [
+              { id: 'sec-new-1', label: 'Sec. I', title: 'Intro', excerpt: 'Switched excerpt.' },
+            ],
+          }),
+        } as Response;
+      }
+      return { ok: true, json: async () => ({}) } as Response;
+    });
+
+    render(<PaperPassWorkspace />);
+
+    // Open Pass 2 and verify Before Pass 2 Conceptual Overview prompt
+    const nav = screen.getByRole('navigation', { name: /Three-pass workflow/i });
+    fireEvent.click(within(nav).getByRole('button', { name: /Pass 2/i }));
+    expect(screen.getByText(/Before Pass 2 · Conceptual Overview/i)).toBeInTheDocument();
+
+    const explainBtn = screen.getByRole('button', { name: /Generate Overview/i });
+    fireEvent.click(explainBtn);
+
+    // Wait for overview sections, intuitive framing, key terms, and reading lenses to render
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', {
+          name: /First Story: CI shortcuts in Secs\. I–IV explained simply\./i,
+        })
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByRole('heading', { name: /1\. Context/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /2\. Core Problem/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /3\. Key Approach/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /4\. Empirical Setup/i })).toBeInTheDocument();
+    expect(screen.getByText(/^Intuitive Framing$/i)).toBeInTheDocument();
+    expect(screen.getByText(/airport security trying to move lines faster/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /5\. Key Findings/i })).toBeInTheDocument();
+    expect(screen.getByText(/43\.83 percentage points more often/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Key Terms/i })).toBeInTheDocument();
+    expect(screen.getByText('Continuous Integration (CI)')).toBeInTheDocument();
+    expect(screen.queryByText('Broken entry')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Pass 2 Reading Lenses/i })).toBeInTheDocument();
+    expect(screen.getByText(/manually label failing commits/i)).toBeInTheDocument();
+
+    // Hide Overview -> collapses body and swaps button to Show Overview
+    const hideBtn = screen.getByRole('button', { name: /Hide Overview/i });
+    expect(hideBtn).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(hideBtn);
+    expect(screen.queryByRole('heading', { name: /1\. Context/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Intuitive Framing$/i)).not.toBeInTheDocument();
+
+    // Show Overview -> re-expands body
+    const showBtn = screen.getByRole('button', { name: /Show Overview/i });
+    expect(showBtn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(showBtn);
+    expect(screen.getByRole('heading', { name: /1\. Context/i })).toBeInTheDocument();
+    expect(screen.getByText(/^Intuitive Framing$/i)).toBeInTheDocument();
+
+    // Regenerate -> fetches updated overview
+    fireEvent.click(screen.getByRole('button', { name: /Regenerate/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', {
+          name: /Regenerated Story: Fresh plain-English walkthrough\./i,
+        })
+      ).toBeInTheDocument();
+    });
+    expect(storyCallCount).toBe(2);
+
+    // Switching papers resets storyBrief back to null
+    fireEvent.click(screen.getByRole('button', { name: /Load Paper/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Paste Text/i }));
+    fireEvent.change(screen.getByPlaceholderText(/How to Read a Paper Using AI/i), {
+      target: { value: 'Switched Paper Title' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Paste abstract and sections here/i), {
+      target: { value: 'I. Intro\nSwitched paper text.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Run Pass 1/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Switched Paper Title/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(within(nav).getByRole('button', { name: /Pass 2/i }));
+    expect(screen.getByRole('button', { name: /Generate Overview/i })).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Regenerated Story: Fresh plain-English walkthrough\./i)
+    ).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalled();
+  });
+
+  it('preserves generated Pass 2 Overview when an overlapping pass2_question request resolves afterward', async () => {
+    let resolveQuestion!: (res: Response) => void;
+    const pendingQuestion = new Promise<Response>((resolve) => {
+      resolveQuestion = resolve;
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      if (body.action === 'pass2_question') {
+        return pendingQuestion;
+      }
+      if (body.action === 'pass2_story') {
+        return {
+          ok: true,
+          json: async () => ({
+            headline: 'Concurrent Overview Headline Preserved.',
+            setting: 'CI context.',
+            problem: 'Skipping tests.',
+            bigIdea: 'Compare PA vs ML.',
+            howTested: '1,000 commits.',
+            discoveries: ['PA outperforms ML by 43.83 percentage points.'],
+            analogy: 'Rule-based check vs statistical heuristic.',
+            watchOutFor: ['Python-only scope.'],
+            jargonGlossary: [
+              { term: 'PA', plain: 'Program Analysis' },
+              { term: '   ', plain: 'Blank term should be filtered' },
+            ],
+          }),
+        } as Response;
+      }
+      return { ok: true, json: async () => ({}) } as Response;
+    });
+
+    render(<PaperPassWorkspace />);
+
+    const nav = screen.getByRole('navigation', { name: /Three-pass workflow/i });
+    fireEvent.click(within(nav).getByRole('button', { name: /Pass 2/i }));
+
+    // Trigger pass2_question first (stays pending), then trigger pass2_story (resolves immediately)
+    fireEvent.click(screen.getByRole('button', { name: /I've read Sec\. I/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Generate Overview/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /Concurrent Overview Headline Preserved\./i })
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Blank term should be filtered/i)).not.toBeInTheDocument();
+
+    // Now resolve the earlier in-flight pass2_question — overview MUST stay intact
+    resolveQuestion({
+      ok: true,
+      json: async () => ({ question: 'What is the core problem in Sec. I?', ladderStep: 0 }),
+    } as Response);
+
+    await waitFor(() => {
+      expect(screen.getByText(/What is the core problem in Sec\. I\?/i)).toBeInTheDocument();
+    });
+    expect(
+      screen.getByRole('heading', { name: /Concurrent Overview Headline Preserved\./i })
+    ).toBeInTheDocument();
+  });
+
+  it('handles failed Pass 2 Overview response gracefully with an error banner and retry capability', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      json: async () => ({ error: 'Overview generation rate limit exceeded.' }),
+    } as Response);
+
+    render(<PaperPassWorkspace />);
+
+    const nav = screen.getByRole('navigation', { name: /Three-pass workflow/i });
+    fireEvent.click(within(nav).getByRole('button', { name: /Pass 2/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Generate Overview/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Overview generation rate limit exceeded\./i)).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('heading', { name: /1\. Context/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Generate Overview/i })).not.toBeDisabled();
   });
 });

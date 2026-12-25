@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { POST } from '@/app/api/agent/route';
 import { POST as INGEST_POST } from '@/app/api/ingest/route';
+import { DEMO_PAPER, DEMO_PASS2_STORY } from '@/lib/demo-data';
 
 const DEMO_CONFIG = { provider: 'demo' as const, apiKey: '', model: '' };
 
@@ -351,6 +352,137 @@ We assume noise is locally bounded and focus on surface codes as a limitation of
     expect(diffData.added).toEqual(['Assumed extra cache layer not in Secs. 2–3']);
     expect(diffData.notChallenged).toEqual(['Single-language threat in Sec. V']);
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('handles action pass2_story in Demo Mode for both the built-in demo paper and custom papers', async () => {
+    // 1. Built-in demo paper -> returns DEMO_PASS2_STORY
+    const demoRes = await POST(
+      makeAgentRequest({
+        action: 'pass2_story',
+        config: DEMO_CONFIG,
+        paperTitle: DEMO_PAPER.title,
+        paperText: DEMO_PAPER.rawText,
+      })
+    );
+    expect(demoRes.status).toBe(200);
+    const demoData = await demoRes.json();
+    expect(demoData).toEqual(DEMO_PASS2_STORY);
+    expect(JSON.stringify(demoData)).not.toContain('§');
+
+    // 2. Custom paper with multiple sentences -> returns grounded local sentence preview
+    const customPaperText = [
+      'Modern edge routers inspect millions of encrypted packets per second across heterogeneous links.',
+      'Traditional deep packet inspection breaks down when traffic is fully encrypted and latency budgets are strict.',
+      'We design a lightweight header-timing classifier that runs directly inside programmable switch pipelines.',
+      'We evaluate our prototype on three campus traffic traces totaling 42 million flows against four baselines.',
+      'Our switch classifier identifies anomalous bursts with 96.4% F1 score at line rate.',
+      'Memory overhead stays under 1.8 MB of SRAM per switch port across all workloads.',
+      'Latency increases by less than 120 nanoseconds compared to stock forwarding tables.',
+    ].join(' ');
+
+    const customRes = await POST(
+      makeAgentRequest({
+        action: 'pass2_story',
+        config: DEMO_CONFIG,
+        paperTitle: 'Line-Rate Switch Telemetry',
+        paperText: customPaperText,
+      })
+    );
+    expect(customRes.status).toBe(200);
+    const customData = await customRes.json();
+    expect(customData.headline).toBe('Line-Rate Switch Telemetry — local conceptual preview before Pass 2.');
+    expect(customData.setting).toContain('Modern edge routers inspect millions');
+    expect(customData.problem).toContain('Traditional deep packet inspection breaks down');
+    expect(customData.bigIdea).toContain('lightweight header-timing classifier');
+    expect(customData.howTested).toContain('42 million flows');
+    expect(customData.discoveries).toHaveLength(3);
+    expect(customData.discoveries[0]).toContain('96.4% F1 score');
+    expect(customData.analogy).toContain('Connect an AI model in Settings');
+    expect(customData.watchOutFor).toHaveLength(3);
+    expect(customData.jargonGlossary).toEqual([
+      {
+        term: 'Local Preview Mode',
+        plain:
+          'Offline demo mode is active; switch to Antigravity CLI or a BYOK model for a full conceptual overview and key term definitions.',
+      },
+    ]);
+
+    // 3. Custom paper with minimal text -> falls back cleanly to default guidance strings
+    const minimalRes = await POST(
+      makeAgentRequest({
+        action: 'pass2_story',
+        config: DEMO_CONFIG,
+        paperTitle: 'Tiny Draft',
+        paperText: 'Short note only.',
+      })
+    );
+    expect(minimalRes.status).toBe(200);
+    const minimalData = await minimalRes.json();
+    expect(minimalData.headline).toBe('Tiny Draft — local conceptual preview before Pass 2.');
+    expect(minimalData.setting).toContain('investigates a technical problem');
+    expect(minimalData.discoveries).toHaveLength(1);
+    expect(minimalData.discoveries[0]).toContain('Connect Antigravity CLI');
+  });
+
+  it('handles action pass2_story in Live Mode and sanitizes § / §§ into Sec. / Secs.', async () => {
+    const LIVE_GEMINI_CONFIG = {
+      provider: 'gemini' as const,
+      apiKey: 'test-key-story',
+      model: 'gemini-2.5-flash',
+    };
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      headline: 'Shortcuts in §I–§IV can hide broken builds.',
+                      setting: 'Explained in §I using everyday CI pipelines.',
+                      problem: 'Teams skip tests as detailed in §§2–3.',
+                      bigIdea: 'Compare PA and ML directly in §II-A.',
+                      howTested: 'Replayed 1,000 commits across §II-B–§II-D.',
+                      discoveries: ['PA won by 43.83 points in §III.', 'Threats appear in §V.'],
+                      analogy: 'Like airport security rules vs. guesses (§I).',
+                      watchOutFor: ['Check filtering in §II-A.', 'Review threats in §§V–VI.'],
+                      jargonGlossary: [
+                        { term: 'Build Alignment (§III)', plain: 'Matching the full test run in Sec. §III.' },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const res = await POST(
+      makeAgentRequest({
+        action: 'pass2_story',
+        config: LIVE_GEMINI_CONFIG,
+        paperTitle: 'Live Story Paper',
+        paperText: 'I. Introduction\nLive paper body text.',
+      })
+    );
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(data)).not.toContain('§');
+    expect(data.headline).toBe('Shortcuts in Secs. I–IV can hide broken builds.');
+    expect(data.setting).toBe('Explained in Sec. I using everyday CI pipelines.');
+    expect(data.problem).toBe('Teams skip tests as detailed in Secs. 2–3.');
+    expect(data.howTested).toBe('Replayed 1,000 commits across Secs. II-B–II-D.');
+    expect(data.discoveries).toEqual(['PA won by 43.83 points in Sec. III.', 'Threats appear in Sec. V.']);
+    expect(data.watchOutFor).toEqual(['Check filtering in Sec. II-A.', 'Review threats in Secs. V–VI.']);
+    expect(data.jargonGlossary).toEqual([
+      { term: 'Build Alignment (Sec. III)', plain: 'Matching the full test run in Sec. III.' },
+    ]);
   });
 });
 

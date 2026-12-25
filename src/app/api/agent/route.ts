@@ -4,6 +4,7 @@ import {
   DEMO_PASS1,
   DEMO_PASS2_CONNECTIONS,
   DEMO_PASS2_SECTION_QA,
+  DEMO_PASS2_STORY,
   DEMO_PASS3,
   DEMO_TRIAGE,
 } from '@/lib/demo-data';
@@ -14,6 +15,7 @@ import {
   buildPass2ConnectionsPrompt,
   buildPass2EvaluatePrompt,
   buildPass2QuestionPrompt,
+  buildPass2StoryPrompt,
   buildPass3HandoutPrompt,
   buildPass3HintPrompt,
   buildPass3InsightsPrompt,
@@ -25,6 +27,7 @@ import { HighlightCategory, PaperHighlight, ProviderConfig } from '@/lib/types';
 
 type AgentAction =
   | 'pass1'
+  | 'pass2_story'
   | 'pass2_question'
   | 'pass2_evaluate'
   | 'pass2_connections'
@@ -201,6 +204,12 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(parseCleanModelJson(raw));
       }
 
+      case 'pass2_story': {
+        const prompt = buildPass2StoryPrompt(paperText);
+        const { raw } = await callBYOKModel(config, prompt);
+        return NextResponse.json(parseCleanModelJson(raw));
+      }
+
       case 'pass2_question': {
         const prompt = buildPass2QuestionPrompt(
           body.sectionLabel || 'Sec. 1',
@@ -307,6 +316,51 @@ function handleDemoAction(body: AgentRequestBody) {
         sections: DEMO_PAPER.sections,
         pass1: DEMO_PASS1,
       });
+
+    case 'pass2_story': {
+      if (isDemo) {
+        return NextResponse.json(DEMO_PASS2_STORY);
+      }
+      const clean = (body.paperText || '').replace(/\s+/g, ' ').trim();
+      const sentences = clean
+        .split(/(?<=[.!?])\s+/)
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 30 && s.length <= 320);
+      const title = body.paperTitle || 'This paper';
+      return NextResponse.json(
+        sanitizeSectionRefsDeep({
+          headline: `${title} — local conceptual preview before Pass 2.`,
+          setting:
+            sentences[0] ||
+            'This paper investigates a technical problem using empirical or experimental evidence.',
+          problem:
+            sentences[1] ||
+            'Read the Introduction and Problem Statement to see why existing approaches fall short.',
+          bigIdea:
+            sentences[2] ||
+            'The authors propose a method or study design to answer their core research questions.',
+          howTested:
+            sentences[3] ||
+            'Check the Study Design / Evaluation sections for the dataset scale, baselines, and metrics.',
+          discoveries: sentences.slice(4, 7).length
+            ? sentences.slice(4, 7)
+            : ['Connect Antigravity CLI, Gemini, OpenAI, or Anthropic in Model settings to generate a full conceptual overview.'],
+          analogy:
+            'Connect an AI model in Settings (top-right) to generate intuitive framing and key term definitions tailored specifically to this PDF.',
+          watchOutFor: [
+            'Which data or edge cases were filtered out before running the main analysis?',
+            'Are the headline baselines fair and realistic for real-world deployment?',
+            'Which assumptions in Threats to Validity could limit generalizability?',
+          ],
+          jargonGlossary: [
+            {
+              term: 'Local Preview Mode',
+              plain: 'Offline demo mode is active; switch to Antigravity CLI or a BYOK model for a full conceptual overview and key term definitions.',
+            },
+          ],
+        })
+      );
+    }
 
     case 'pass2_question': {
       const step = Math.min(Math.max(body.ladderStep ?? 0, 0), 4);

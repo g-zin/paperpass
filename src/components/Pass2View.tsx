@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Lock,
   Unlock,
@@ -15,9 +15,14 @@ import {
   EyeOff,
   BookOpen,
   Sparkles,
+  ChevronDown,
+  ChevronUp,
+  RefreshCw,
+  Lightbulb,
 } from 'lucide-react';
 import {
   PaperDocument,
+  PaperStoryBrief,
   Pass2Data,
   ProviderConfig,
   QUESTION_LADDER,
@@ -64,9 +69,101 @@ export function Pass2View({
   const [peekText, setPeekText] = useState(false);
   const [answerInput, setAnswerInput] = useState('');
   const [loadingQA, setLoadingQA] = useState(false);
+  const [loadingStory, setLoadingStory] = useState(false);
+  const [storyExpanded, setStoryExpanded] = useState(true);
   const [loadingConnections, setLoadingConnections] = useState(false);
   const [loadingSummary, setLoadingSummary] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const pass2Ref = useRef(pass2);
+  const storyAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    pass2Ref.current = pass2;
+  }, [pass2]);
+
+  useEffect(() => {
+    return () => {
+      storyAbortRef.current?.abort();
+    };
+  }, []);
+
+  const updatePass2 = (updater: (cur: Pass2Data) => Pass2Data) => {
+    const next = updater(pass2Ref.current);
+    pass2Ref.current = next;
+    onUpdatePass2(next);
+  };
+
+  const handleGenerateStory = async () => {
+    if (loadingStory) return;
+    setError(null);
+    setLoadingStory(true);
+    const controller = new AbortController();
+    storyAbortRef.current = controller;
+    try {
+      const res = await fetch('/api/agent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          action: 'pass2_story',
+          config: providerConfig,
+          paperTitle: paper.title,
+          paperText: paper.rawText,
+        }),
+      });
+      const raw = await res.json().catch(() => ({}));
+      const data = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+      if (controller.signal.aborted) return;
+      if (!res.ok) {
+        throw new Error(
+          typeof data.error === 'string' && data.error.trim()
+            ? data.error
+            : 'Failed to generate conceptual overview'
+        );
+      }
+
+      const normalized: PaperStoryBrief = {
+        headline:
+          typeof data.headline === 'string' && data.headline.trim() ? data.headline : paper.title,
+        setting: typeof data.setting === 'string' ? data.setting : '',
+        problem: typeof data.problem === 'string' ? data.problem : '',
+        bigIdea: typeof data.bigIdea === 'string' ? data.bigIdea : '',
+        howTested: typeof data.howTested === 'string' ? data.howTested : '',
+        discoveries: Array.isArray(data.discoveries)
+          ? data.discoveries.filter((d: unknown): d is string => typeof d === 'string' && d.trim().length > 0)
+          : [],
+        analogy: typeof data.analogy === 'string' ? data.analogy : '',
+        watchOutFor: Array.isArray(data.watchOutFor)
+          ? data.watchOutFor.filter((w: unknown): w is string => typeof w === 'string' && w.trim().length > 0)
+          : [],
+        jargonGlossary: Array.isArray(data.jargonGlossary)
+          ? data.jargonGlossary.filter(
+              (g: unknown): g is { term: string; plain: string } =>
+                !!g &&
+                typeof g === 'object' &&
+                typeof (g as { term?: unknown }).term === 'string' &&
+                (g as { term: string }).term.trim().length > 0 &&
+                typeof (g as { plain?: unknown }).plain === 'string' &&
+                (g as { plain: string }).plain.trim().length > 0
+            )
+          : [],
+      };
+
+      updatePass2((cur) => ({ ...cur, storyBrief: normalized }));
+      setStoryExpanded(true);
+    } catch (err) {
+      if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        return;
+      }
+      setError(err instanceof Error ? err.message : 'Failed to generate conceptual overview');
+    } finally {
+      if (storyAbortRef.current === controller) {
+        storyAbortRef.current = null;
+      }
+      setLoadingStory(false);
+    }
+  };
 
   const activeSection =
     paper.sections.find((s) => s.id === selectedSectionId) || paper.sections[0];
@@ -82,7 +179,7 @@ export function Pass2View({
   const handleSelectSection = (id: string) => {
     setSelectedSectionId(id);
     setPeekText(false);
-    onUpdatePass2({ ...pass2, activeSectionId: id });
+    updatePass2((cur) => ({ ...cur, activeSectionId: id }));
   };
 
   const handleAskDeeperQuestion = async () => {
@@ -110,10 +207,10 @@ export function Pass2View({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to generate deeper question');
 
-      onUpdatePass2({
-        ...pass2,
+      updatePass2((cur) => ({
+        ...cur,
         qaHistory: [
-          ...pass2.qaHistory,
+          ...cur.qaHistory,
           {
             id: nextQaId('qa'),
             sectionId: activeSection.id,
@@ -123,7 +220,7 @@ export function Pass2View({
             ladderStep: data.ladderStep ?? nextStep,
           },
         ],
-      });
+      }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate deeper question');
     } finally {
@@ -137,7 +234,6 @@ export function Pass2View({
     setLoadingQA(true);
     setPeekText(false);
     try {
-      const nextSectionsRead = Array.from(new Set([...pass2.sectionsRead, activeSection.id]));
       const res = await fetch('/api/agent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -155,12 +251,12 @@ export function Pass2View({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to generate question');
 
-      onUpdatePass2({
-        ...pass2,
-        sectionsRead: nextSectionsRead,
+      updatePass2((cur) => ({
+        ...cur,
+        sectionsRead: Array.from(new Set([...cur.sectionsRead, activeSection.id])),
         activeSectionId: activeSection.id,
         qaHistory: [
-          ...pass2.qaHistory,
+          ...cur.qaHistory,
           {
             id: nextQaId('qa'),
             sectionId: activeSection.id,
@@ -170,7 +266,7 @@ export function Pass2View({
             ladderStep: data.ladderStep ?? 0,
           },
         ],
-      });
+      }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to start question');
     } finally {
@@ -205,10 +301,10 @@ export function Pass2View({
       if (!res.ok) throw new Error(data.error || 'Failed to evaluate answer');
 
       setAnswerInput('');
-      onUpdatePass2({
-        ...pass2,
+      updatePass2((cur) => ({
+        ...cur,
         qaHistory: [
-          ...pass2.qaHistory,
+          ...cur.qaHistory,
           {
             id: nextQaId('u'),
             sectionId: activeSection.id,
@@ -227,7 +323,7 @@ export function Pass2View({
             location: data.location,
           },
         ],
-      });
+      }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Evaluation failed');
     } finally {
@@ -253,7 +349,7 @@ export function Pass2View({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to compare papers');
       if (Array.isArray(data.connections)) {
-        onUpdatePass2({ ...pass2, connections: data.connections });
+        updatePass2((cur) => ({ ...cur, connections: data.connections }));
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to compare papers');
@@ -279,7 +375,7 @@ export function Pass2View({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Summary check failed');
-      onUpdatePass2({ ...pass2, checkedSummary: data.checked || [] });
+      updatePass2((cur) => ({ ...cur, checkedSummary: data.checked || [] }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Summary check failed');
     } finally {
@@ -287,8 +383,187 @@ export function Pass2View({
     }
   };
 
+  const story = pass2.storyBrief;
+
   return (
     <div className="space-y-5">
+      {/* Before Pass 2: Optional Conceptual Overview */}
+      <section className="eink-card rounded-2xl border border-amber-200/80 bg-[#FFFDF7] p-5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+              <Lightbulb className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-[11px] font-semibold tracking-wide text-amber-800 uppercase">
+                Before Pass 2 · Conceptual Overview
+              </p>
+              <h2 className="font-serif text-base font-semibold text-stone-900 sm:text-lg">
+                {story
+                  ? formatSectionRefs(story.headline)
+                  : 'Build an intuitive overview before reading in depth'}
+              </h2>
+              {!story && (
+                <p className="mt-0.5 text-xs text-stone-600">
+                  Clarifies the core problem, approach, empirical setup, key findings, and terminology before section-by-section analysis.
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {story ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleGenerateStory}
+                  disabled={loadingStory}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-amber-50 disabled:opacity-50"
+                >
+                  {loadingStory ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  Regenerate
+                </button>
+                <button
+                  type="button"
+                  aria-expanded={storyExpanded}
+                  onClick={() => setStoryExpanded((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-xl bg-stone-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-stone-800"
+                >
+                  {storyExpanded ? (
+                    <>
+                      Hide Overview
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    </>
+                  ) : (
+                    <>
+                      Show Overview
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    </>
+                  )}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={handleGenerateStory}
+                disabled={loadingStory}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-60"
+              >
+                {loadingStory ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+                )}
+                {loadingStory ? 'Generating Overview...' : 'Generate Overview'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {story && storyExpanded && (
+          <div className="mt-5 space-y-4 border-t border-amber-200/70 pt-5 text-sm leading-relaxed text-stone-700">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {story.setting && (
+                <div className="rounded-xl border border-stone-200/70 bg-white p-4">
+                  <h3 className="text-xs font-semibold tracking-wide text-stone-500 uppercase">
+                    1. Context
+                  </h3>
+                  <p className="mt-1.5 text-sm text-stone-800">{formatSectionRefs(story.setting)}</p>
+                </div>
+              )}
+              {story.problem && (
+                <div className="rounded-xl border border-stone-200/70 bg-white p-4">
+                  <h3 className="text-xs font-semibold tracking-wide text-rose-700 uppercase">
+                    2. Core Problem
+                  </h3>
+                  <p className="mt-1.5 text-sm text-stone-800">{formatSectionRefs(story.problem)}</p>
+                </div>
+              )}
+              {story.bigIdea && (
+                <div className="rounded-xl border border-stone-200/70 bg-white p-4">
+                  <h3 className="text-xs font-semibold tracking-wide text-blue-700 uppercase">
+                    3. Key Approach
+                  </h3>
+                  <p className="mt-1.5 text-sm text-stone-800">{formatSectionRefs(story.bigIdea)}</p>
+                </div>
+              )}
+              {story.howTested && (
+                <div className="rounded-xl border border-stone-200/70 bg-white p-4">
+                  <h3 className="text-xs font-semibold tracking-wide text-emerald-700 uppercase">
+                    4. Empirical Setup
+                  </h3>
+                  <p className="mt-1.5 text-sm text-stone-800">{formatSectionRefs(story.howTested)}</p>
+                </div>
+              )}
+            </div>
+
+            {story.analogy && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+                <p className="text-xs font-semibold tracking-wide text-amber-900 uppercase">
+                  Intuitive Framing
+                </p>
+                <p className="mt-1 font-serif text-[15px] italic text-stone-900">
+                  {formatSectionRefs(story.analogy)}
+                </p>
+              </div>
+            )}
+
+            {story.discoveries.length > 0 && (
+              <div className="rounded-xl border border-stone-200/70 bg-white p-4">
+                <h3 className="text-xs font-semibold tracking-wide text-stone-500 uppercase">
+                  5. Key Findings
+                </h3>
+                <ul className="mt-2 space-y-1.5 text-sm text-stone-800">
+                  {story.discoveries.map((item, idx) => (
+                    <li key={idx} className="flex gap-2">
+                      <span className="font-mono text-xs font-semibold text-emerald-700">
+                        {idx + 1}.
+                      </span>
+                      <span>{formatSectionRefs(item)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {story.jargonGlossary.length > 0 && (
+                <div className="rounded-xl border border-stone-200/70 bg-white p-4">
+                  <h3 className="text-xs font-semibold tracking-wide text-stone-500 uppercase">
+                    Key Terms
+                  </h3>
+                  <dl className="mt-2 space-y-2 text-xs">
+                    {story.jargonGlossary.map((g, idx) => (
+                      <div key={idx}>
+                        <dt className="font-semibold text-stone-900">{formatSectionRefs(g.term)}</dt>
+                        <dd className="text-stone-600">{formatSectionRefs(g.plain)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              )}
+
+              {story.watchOutFor.length > 0 && (
+                <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 p-4">
+                  <h3 className="text-xs font-semibold tracking-wide text-emerald-800 uppercase">
+                    Pass 2 Reading Lenses
+                  </h3>
+                  <ul className="mt-2 space-y-1.5 text-xs text-stone-800">
+                    {story.watchOutFor.map((item, idx) => (
+                      <li key={idx}>• {formatSectionRefs(item)}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Stepper */}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {PASS2_STEPS.map((s) => {

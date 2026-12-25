@@ -108,6 +108,7 @@ export function PaperPassWorkspace() {
   const [paper, setPaper] = useState<PaperDocument>(DEMO_PAPER);
   const [pass1, setPass1] = useState<Pass1Data>(DEMO_PASS1);
   const [pass2, setPass2] = useState<Pass2Data>({
+    storyBrief: null,
     sectionsRead: [],
     activeSectionId: 'sec-1',
     qaHistory: [],
@@ -179,6 +180,7 @@ export function PaperPassWorkspace() {
     setPaper(DEMO_PAPER);
     setPass1(DEMO_PASS1);
     setPass2({
+      storyBrief: null,
       sectionsRead: [],
       activeSectionId: 'sec-1',
       qaHistory: [],
@@ -231,6 +233,7 @@ export function PaperPassWorkspace() {
         setPass1(data.pass1);
       }
       setPass2({
+        storyBrief: null,
         sectionsRead: [],
         activeSectionId: nextPaper.sections[0]?.id || null,
         qaHistory: [],

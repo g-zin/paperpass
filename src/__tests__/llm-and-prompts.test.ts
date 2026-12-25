@@ -28,6 +28,7 @@ import {
   buildPass2ConnectionsPrompt,
   buildPass2EvaluatePrompt,
   buildPass2QuestionPrompt,
+  buildPass2StoryPrompt,
   buildPass3HintPrompt,
   buildPass3InsightsPrompt,
   buildPass3RebuildDiffPrompt,
@@ -290,6 +291,52 @@ describe('Keshav & Ganjali (2026) exact prompts and builders', () => {
       expect(prompt).toContain('Sec.');
       expect(prompt).not.toContain('§');
     }
+  });
+
+  it('buildPass2StoryPrompt enforces high-school story rules, all JSON schema keys, no § in schema, and uses buildPass1PaperExcerpt', () => {
+    const shortPrompt = buildPass2StoryPrompt('Sample paper about CI accelerators.');
+    expect(shortPrompt).toContain('high-school-level plain-English story brief');
+    expect(shortPrompt).toContain('smart high-school student');
+    expect(shortPrompt).toContain('everyday "analogy"');
+    expect(shortPrompt).toContain('RFC 8259 JSON');
+    expect(shortPrompt).toContain('Always write "Sec." / "Secs."');
+    expect(shortPrompt).toContain('without spoiling section-by-section Socratic Q&A answers');
+
+    // Verify all required JSON schema keys and zero § symbols inside the JSON schema block
+    const schemaStart = shortPrompt.indexOf('{');
+    const schemaEnd = shortPrompt.lastIndexOf('}');
+    expect(schemaStart).toBeGreaterThan(-1);
+    expect(schemaEnd).toBeGreaterThan(schemaStart);
+    const schemaBlock = shortPrompt.slice(schemaStart, schemaEnd + 1);
+    expect(schemaBlock).not.toContain('§');
+
+    for (const key of [
+      '"headline"',
+      '"setting"',
+      '"problem"',
+      '"bigIdea"',
+      '"howTested"',
+      '"discoveries"',
+      '"analogy"',
+      '"watchOutFor"',
+      '"jargonGlossary"',
+      '"term"',
+      '"plain"',
+    ]) {
+      expect(schemaBlock).toContain(key);
+    }
+
+    // Verify buildPass1PaperExcerpt(..., 40000) truncation preserves both body head and REFERENCES
+    const longPaper =
+      'I. INTRODUCTION\nStory intro token.\n' +
+      'M'.repeat(45000) +
+      '\nREFERENCES\n[1] S. Keshav, "How to Read a Paper," CCR 2007.\n' +
+      'R'.repeat(6000);
+    const longPrompt = buildPass2StoryPrompt(longPaper);
+    expect(longPrompt).toContain('Story intro token.');
+    expect(longPrompt).toContain('[... middle section omitted for length; References preserved below ...]');
+    expect(longPrompt).toContain('[1] S. Keshav, "How to Read a Paper," CCR 2007.');
+    expect(longPrompt.length).toBeLessThan(43000);
   });
 });
 

@@ -107,7 +107,20 @@ export interface CheckedSummarySentence {
   flag?: string;
 }
 
+export interface PaperStoryBrief {
+  headline: string;
+  setting: string;
+  problem: string;
+  bigIdea: string;
+  howTested: string;
+  discoveries: string[];
+  analogy: string;
+  watchOutFor: string[];
+  jargonGlossary: Array<{ term: string; plain: string }>;
+}
+
 export interface Pass2Data {
+  storyBrief?: PaperStoryBrief | null;
   sectionsRead: string[];
   activeSectionId: string | null;
   qaHistory: QAMessage[];
